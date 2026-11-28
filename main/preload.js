@@ -9,6 +9,7 @@ new MutationObserver((_, observer) => {
 }).observe(document, { childList: true });
 
 contextBridge.exposeInMainWorld('api', {
+  appVersion: () => ipcRenderer.invoke('app:version'),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   getPrefs: () => ipcRenderer.invoke('prefs:get'),
   setPrefs: (patch) => ipcRenderer.invoke('prefs:set', patch),
