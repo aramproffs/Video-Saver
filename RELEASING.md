@@ -1,8 +1,17 @@
-# Releasing a desktop update
+# Releasing an update
 
-Installed copies (0.2.0 and later) check the GitHub releases of `aramproffs/Video-Saver` at start and
-every 6 hours. A newer release downloads in the background and installs when the app quits.
-Nothing secret is inside the app: the repository and its releases are public.
+Both apps update from the GitHub releases of `aramproffs/Video-Saver`; nothing secret is inside
+them, the repository and its releases are public.
+
+- Desktop (0.2.0 and later) checks at start and every 6 hours; a newer release downloads in the
+  background and installs when the app quits.
+- Android (0.2.0 and later) checks at start and offers "Update available"; it downloads the APK for
+  the phone's CPU and Android's installer asks to confirm. The APKs must be signed with the release
+  keystore (see ANDROID.md), otherwise Android refuses the update.
+
+One release holds both: the desktop files below plus the three release APKs from
+`npm run android:release` (`dist/android/video-saver-<version>-{arm64-v8a,armeabi-v7a,universal}-release.apk`).
+Attach them to the same release (by hand; `npm run release:desktop` uploads only the desktop files).
 
 1. Raise `version` in `package.json` (for example 0.2.0 to 0.3.0). The Android build uses the same version.
 2. Build: `npm run dist`. This writes to `dist/`:

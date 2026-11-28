@@ -1,7 +1,7 @@
 # Structure
 
 - `package.json` - scripts (start, dist, release:desktop, android:sync/debug/release), deps, electron-builder config (bundles bin/ and ffmpeg-static, installer name, GitHub Releases as update source)
-- `RELEASING.md` - how to publish a desktop update to GitHub Releases
+- `RELEASING.md` - how to publish an update (desktop installer and Android APKs) to GitHub Releases
 - `capacitor.config.json` - Android app id `app.videosaver.android`, name, web folder `www/`
 - `ANDROID.md` - Android prerequisites, build commands, installing the APK, backing up the release keystore
 - `video-saver-release.keystore`, `keystore.properties` - release signing key and its path/passwords (gitignored, back up, never commit)
@@ -20,12 +20,13 @@
 - `mobile/web/host/files.js` - VideoFiles plugin handle and the saved-file state (exists, size) the fs shim reads
 - `mobile/web/engine.js` - the VideoEngine plugin handle and its start-up: unpack, then update yt-dlp (like desktop, max 30 s)
 - `mobile/web/back-button.js` - Android back: closes the open dialog or panel, otherwise moves the app to the background (downloads keep running)
+- `mobile/web/updates.js` - app updates: "Update available" prompt at start (Not now = 3 days), download progress, then Android's installer
 - `mobile/web/links.js` - links shared to the app (share sheet) or opened in it go into the link field; Settings > Links switch (off by default)
 - `mobile/web/background.js` - ongoing download notification (foreground service), its Pause/Cancel buttons, notification permission with a short explanation, Settings > Background: "Turn on notifications" when they are off (asks again or opens system settings) and the battery button
 - `mobile/web/runner.js` - Android version of downloader/runner.js: runs yt-dlp through the plugin, same `run(args, onLine)` interface
 - `mobile/web/speed.js` - Android version of downloader/speed.js: the same ffmpeg command run through the VideoEngine plugin
 - `mobile/web/shims/` - stand-ins for Node built-ins so the shared code runs in the WebView: `fs` (saved-file state), `path`, `events`, `crypto` (scrypt via scrypt-js), `buffer`, `electron` (net.isOnline, Notification via the plugin), empty
-- `mobile/android/engine/` - Android library module (Kotlin): `VideoEnginePlugin.kt` runs yt-dlp via youtubedl-android (Python, QuickJS, ffmpeg): init, run with streamed lines, ffmpeg (playback speed), cancel, update, notification status and settings, download status, finished notifications, notification permission, battery exemption; `VideoSharePlugin.kt` shared text and opened links ("link" event), on/off switch for the `.OpenLinks` alias; `DownloadService.kt` foreground service (dataSync) with the ongoing notification and a wake lock; manifest declares POST_NOTIFICATIONS, FOREGROUND_SERVICE(_DATA_SYNC), WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; `VideoFilesPlugin.kt` handles storage: publish to Downloads (MediaStore) or a picked folder (SAF), stat, rename, delete, open, show folder, folder picker, thumbnails, work-folder clean-up; `consumer-rules.pro` keeps it working under R8 (youtubedl-android, Commons Compress, Jackson, the plugins)
+- `mobile/android/engine/` - Android library module (Kotlin): `VideoEnginePlugin.kt` runs yt-dlp via youtubedl-android (Python, QuickJS, ffmpeg): init, run with streamed lines, ffmpeg (playback speed), cancel, update, notification status and settings, download status, finished notifications, notification permission, battery exemption; `VideoSharePlugin.kt` shared text and opened links ("link" event), on/off switch for the `.OpenLinks` alias; `DownloadService.kt` foreground service (dataSync) with the ongoing notification and a wake lock; manifest declares POST_NOTIFICATIONS, FOREGROUND_SERVICE(_DATA_SYNC), WAKE_LOCK, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS; `VideoUpdatePlugin.kt` checks the latest GitHub release, downloads the APK for the phone's CPU and opens the installer (REQUEST_INSTALL_PACKAGES); `VideoFilesPlugin.kt` handles storage: publish to Downloads (MediaStore) or a picked folder (SAF), stat, rename, delete, open, show folder, folder picker, thumbnails, work-folder clean-up; `consumer-rules.pro` keeps it working under R8 (youtubedl-android, Commons Compress, Jackson, the plugins)
 
 ## android/
 - Capacitor-generated Android project (Gradle); minSdk 24, target/compile SDK 36, ABIs arm64-v8a, armeabi-v7a, x86_64

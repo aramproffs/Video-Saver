@@ -18,6 +18,7 @@ import notifications from '../../main/notifications.js';
 import * as background from './background.js';
 import './back-button.js';
 import * as links from './links.js';
+import { checkForUpdate } from './updates.js';
 
 // Errors travel as values, as on desktop.
 const wrap = (fn) => fn().then((value) => ({ ok: true, ...value }), (e) => ({ ok: false, error: e.message, cancelled: !!e.cancelled }));
@@ -63,6 +64,7 @@ const job = async (call, title) => {
 };
 background.addBatterySetting();
 links.addLinkSetting();
+setTimeout(checkForUpdate, 3000); // after start-up, so it never covers a shared link being opened
 // "Desktop notifications" reads as plain "Notifications" on a phone.
 document.querySelector('[data-pref="notifications"] + span').textContent = 'Notifications';
 

@@ -5,6 +5,7 @@ import com.getcapacitor.BridgeActivity;
 import com.videosaver.engine.VideoEnginePlugin;
 import com.videosaver.engine.VideoFilesPlugin;
 import com.videosaver.engine.VideoSharePlugin;
+import com.videosaver.engine.VideoUpdatePlugin;
 
 public class MainActivity extends BridgeActivity {
     @Override
@@ -13,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VideoEnginePlugin.class);
         registerPlugin(VideoFilesPlugin.class);
         registerPlugin(VideoSharePlugin.class);
+        registerPlugin(VideoUpdatePlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
