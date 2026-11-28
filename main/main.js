@@ -53,6 +53,7 @@ app.whenReady().then(() => {
   createWindow();
   tray.create();
   binaries.prepare();
+  require('./updater').start();
   app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow());
 });
 

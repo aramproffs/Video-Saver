@@ -1,6 +1,7 @@
 # Structure
 
-- `package.json` - scripts (start, dist, android:sync/debug/release), deps, electron-builder config (bundles bin/ and ffmpeg-static)
+- `package.json` - scripts (start, dist, release:desktop, android:sync/debug/release), deps, electron-builder config (bundles bin/ and ffmpeg-static, installer name, GitHub Releases as update source)
+- `RELEASING.md` - how to publish a desktop update to GitHub Releases
 - `capacitor.config.json` - Android app id `app.videosaver.android`, name, web folder `www/`
 - `ANDROID.md` - Android prerequisites, build commands, installing the APK, backing up the release keystore
 - `video-saver-release.keystore`, `keystore.properties` - release signing key and its path/passwords (gitignored, back up, never commit)
@@ -35,7 +36,8 @@
 - `android/app/src/main/AndroidManifest.xml` - share-sheet filter (text/plain), `.OpenLinks` alias for YouTube/TikTok links (disabled by default), keyboard-safe resize
 
 ## main/
-- `main/main.js` - app entry: creates the window (restored size/position, minimize to tray), tray, blocks navigation, starts the yt-dlp update check
+- `main/main.js` - app entry: creates the window (restored size/position, minimize to tray), tray, blocks navigation, starts the yt-dlp update check and the app updater
+- `main/updater.js` - installed builds check GitHub Releases for a newer version (start and every 6 h), download it, install on quit
 - `main/preload.js` - exposes `window.api` (IPC calls) to the renderer; applies the saved theme before first paint
 - `main/ipc.js` - IPC handlers: settings, theme, prefs, folder dialog, info fetch, downloads (single, batch, pause, resume), history (re-download, delete to trash, clear), show/open file
 - `main/settings.js` - settings.json in userData: load and save (save folder, theme, prefs, history)
