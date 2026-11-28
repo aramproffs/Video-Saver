@@ -1,0 +1,9 @@
+include ':app'
+include ':capacitor-cordova-android-plugins'
+project(':capacitor-cordova-android-plugins').projectDir = new File('./capacitor-cordova-android-plugins/')
+
+apply from: 'capacitor.settings.gradle'
+
+// Android-only native code lives in mobile/ (shared repo layout); the download engine is one module.
+include ':video-engine'
+project(':video-engine').projectDir = new File('../mobile/android/engine')

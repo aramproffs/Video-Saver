@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: vs-thumb:; style-src 'self'; script-src 'self'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Video Saver</title>
+  <link rel="stylesheet" href="styles/tokens.css">
+  <link rel="stylesheet" href="styles/base.css">
+  <link rel="stylesheet" href="styles/components.css">
+  <link rel="stylesheet" href="styles/mobile.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <h1 class="app-title">Video Saver</h1>
+      <button class="btn btn-ghost btn-icon" id="settings-button" type="button" popovertarget="settings" aria-label="Settings">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 4.5h7M13 4.5h1M2 11.5h1M7 11.5h7"/><circle cx="11" cy="4.5" r="2"/><circle cx="5" cy="11.5" r="2"/></svg>
+      </button>
+    </header>
+
+    <section class="recovery" id="recovery" hidden role="status">
+      <p class="recovery-text" id="recovery-text"></p>
+      <div class="recovery-actions">
+        <button class="btn btn-primary" id="recovery-resume" type="button">Resume</button>
+        <button class="btn btn-secondary" id="recovery-discard" type="button">Discard</button>
+      </div>
+    </section>
+
+    <div class="settings-panel" id="settings" popover>
+      <fieldset class="field">
+        <legend class="label">Theme</legend>
+        <div class="segmented" id="theme-options">
+          <label class="segment"><input type="radio" name="theme" value="light"><span>Light</span></label>
+          <label class="segment"><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+        </div>
+      </fieldset>
+
+      <section class="settings-section">
+        <h2 class="settings-title">Notifications</h2>
+        <label class="check"><input type="checkbox" data-pref="notifications"><span>Desktop notifications</span></label>
+        <label class="check"><input type="checkbox" data-pref="sound"><span>Play sound</span></label>
+      </section>
+
+      <section class="settings-section">
+        <h2 class="settings-title">History</h2>
+        <label class="check"><input type="checkbox" data-pref="saveHistory"><span>Save downloads to history</span></label>
+        <div class="pin-box" id="pin-box"></div>
+      </section>
+
+      <section class="settings-section desktop-only">
+        <h2 class="settings-title">Window</h2>
+        <label class="check"><input type="checkbox" data-pref="minimizeToTray"><span>Minimize to tray</span></label>
+      </section>
+
+      <section class="settings-section desktop-only">
+        <h2 class="settings-title">Shortcuts</h2>
+        <dl class="shortcuts" id="shortcut-list"></dl>
+      </section>    </div>
+
+    <section class="field" id="url-section">
+      <div class="label-row">
+        <label class="label" for="url">Video link</label>
+        <span class="badge" id="badge" hidden></span>
+      </div>
+      <div class="url-row">
+        <input class="input input-lg" id="url" type="text" inputmode="url" autofocus spellcheck="false" autocomplete="off"
+          placeholder="Paste a YouTube or TikTok link" aria-describedby="url-msg">
+        <button class="btn btn-secondary" id="paste" type="button">Paste</button>
+      </div>
+      <div class="field-msg" id="url-msg" role="alert"></div>
+    </section>
+
+    <section class="preview" id="preview" hidden aria-live="polite">
+      <div class="thumb"><img id="thumb" alt=""></div>
+      <div class="preview-text">
+        <p class="preview-title" id="preview-title" dir="auto"></p>
+        <p class="preview-meta"><span id="preview-channel"></span><span id="preview-duration"></span></p>
+      </div>
+    </section>
+
+    <section class="playlist" id="playlist" hidden>
+      <div class="playlist-head">
+        <span class="hint" id="playlist-count" aria-live="polite"></span>
+        <div class="playlist-actions">
+          <button class="btn btn-ghost" id="playlist-all" type="button">Select all</button>
+          <button class="btn btn-ghost" id="playlist-none" type="button">Select none</button>
+        </div>
+      </div>
+      <ul class="playlist-list" id="playlist-list"></ul>
+      <button class="btn btn-secondary" id="playlist-more" type="button" hidden>
+        <span class="spinner" aria-hidden="true"></span><span>Load more</span>
+      </button>
+    </section>
+
+    <fieldset class="field" id="format">
+      <legend class="label">Format</legend>
+      <div class="segmented" id="format-options">
+        <label class="segment"><input type="radio" name="format" value="mp4" checked><span>Video (MP4)</span></label>
+        <label class="segment"><input type="radio" name="format" value="mp3"><span>MP3</span></label>
+      </div>
+    </fieldset>
+
+    <fieldset class="field" id="quality">
+      <legend class="label">Quality</legend>
+      <div class="segmented" id="quality-options"></div>
+      <p class="hint" id="quality-hint" aria-live="polite"></p>
+    </fieldset>
+
+    <p class="hint size-estimate" id="size-estimate" aria-live="polite" hidden></p>
+
+    <div class="field" id="speed-section">
+      <label class="label" for="speed">Playback speed</label>
+      <select class="input" id="speed" aria-describedby="speed-hint">
+        <option value="0.5">0.5x</option>
+        <option value="0.75">0.75x</option>
+        <option value="1" selected>Normal (1x)</option>
+        <option value="1.25">1.25x</option>
+        <option value="1.5">1.5x</option>
+        <option value="2">2x</option>
+      </select>
+      <p class="hint" id="speed-hint"></p>
+    </div>
+
+    <div class="options">
+    <section class="field" id="subs-section" hidden>
+      <label class="check"><input type="checkbox" id="subs-on" aria-describedby="subs-hint"><span>Download subtitles</span></label>
+      <div class="subs-fields" id="subs-fields" hidden>
+        <div class="field">
+          <label class="label" for="subs-lang">Language</label>
+          <select class="input" id="subs-lang"></select>
+        </div>
+        <fieldset class="field">
+          <legend class="label">Save as</legend>
+          <div class="segmented" id="subs-mode">
+            <label class="segment"><input type="radio" name="subs-mode" value="srt" checked><span>Separate .srt file</span></label>
+            <label class="segment"><input type="radio" name="subs-mode" value="embed"><span>Embed in video</span></label>
+          </div>
+        </fieldset>
+      </div>
+      <p class="hint" id="subs-hint"></p>
+    </section>
+
+    <section class="field" id="thumb-section">
+      <label class="check"><input type="checkbox" id="thumb-on"><span>Save thumbnail as image</span></label>
+      <div class="field" id="thumb-fields" hidden>
+        <label class="label" for="thumb-name">Thumbnail name (optional)</label>
+        <div class="input-affix">
+          <input class="input" id="thumb-name" type="text" spellcheck="false" autocomplete="off" placeholder="Same as the file name">
+          <span class="input-suffix">.jpg</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="field" id="clip-section" hidden>
+      <label class="check"><input type="checkbox" id="clip-on"><span>Download a clip</span></label>
+      <div class="clip-row" id="clip-fields" hidden>
+        <div class="field">
+          <label class="label" for="clip-start">Start</label>
+          <input class="input" id="clip-start" type="text" placeholder="0:00" autocomplete="off" aria-describedby="clip-hint clip-msg">
+        </div>
+        <div class="field">
+          <label class="label" for="clip-end">End</label>
+          <input class="input" id="clip-end" type="text" placeholder="1:30" autocomplete="off" aria-describedby="clip-hint clip-msg">
+        </div>
+      </div>
+      <p class="hint" id="clip-hint"></p>
+      <div class="field-msg" id="clip-msg" role="alert"></div>
+    </section>
+    </div>
+
+    <section class="field" id="filename-section">
+      <label class="label" for="filename">File name (optional)</label>
+      <div class="input-affix">
+        <input class="input" id="filename" type="text" spellcheck="false" autocomplete="off" placeholder="Original title">
+        <span class="input-suffix" id="filename-ext">.mp4</span>
+      </div>
+    </section>
+
+    <section class="field" id="folder-section">
+      <span class="label">Save folder</span>
+      <div class="folder-row">
+        <span class="folder-path" id="folder-path"></span>
+        <button class="btn btn-secondary" id="change-folder" type="button">Change folder</button>
+      </div>
+    </section>
+
+    <button class="btn btn-primary btn-block" id="download" type="button" disabled>
+      <span class="spinner" aria-hidden="true"></span><span id="download-label">Download video</span>
+    </button>
+
+    <section class="progress" id="progress" hidden aria-live="polite">
+      <div class="progress-head"><span id="progress-stage">Downloading</span><span id="progress-percent">0%</span></div>
+      <div class="bar" id="bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="bar-fill" id="bar-fill"></div>
+      </div>
+      <div class="progress-foot">
+        <span id="progress-stats"></span>
+        <div class="progress-actions">
+          <button class="btn btn-secondary" id="pause" type="button">Pause</button>
+          <button class="btn btn-secondary" id="cancel" type="button">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="result" id="result" hidden role="status">
+      <p class="result-text" id="result-text"></p>
+      <p class="result-note" id="result-note"></p>
+      <div class="result-actions" id="result-actions"></div>
+    </section>
+
+    <hr class="divider">
+
+    <section class="history" aria-labelledby="history-label">
+      <div class="history-head">
+        <h2 class="label" id="history-label">Recent downloads</h2>
+        <button class="btn btn-ghost" id="history-clear" type="button" hidden>Clear history</button>
+      </div>
+      <div class="history-tools" id="history-tools" hidden>
+        <input class="input" id="history-search" type="search" placeholder="Search by name or title" aria-label="Search downloads" autocomplete="off">
+        <select class="input" id="history-format" aria-label="Format">
+          <option value="">All</option><option value="mp4">MP4</option><option value="mp3">MP3</option>
+        </select>
+        <select class="input" id="history-date" aria-label="Date">
+          <option value="">All dates</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+        </select>
+      </div>
+      <form class="field" id="history-locked" hidden>
+        <p class="hint">History is locked.</p>
+        <label class="label" for="unlock-pin">PIN</label>
+        <div class="unlock-row">
+          <input class="input" id="unlock-pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-describedby="unlock-msg">
+          <button class="btn btn-primary" type="submit">Unlock</button>
+        </div>
+        <div class="field-msg" id="unlock-msg" role="alert"></div>
+      </form>
+      <p class="hint" id="history-empty">No downloads yet.</p>
+      <ul class="history-list" id="history-list"></ul>
+    </section>
+
+    <div class="menu" id="row-menu" popover>
+      <button class="menu-item" id="menu-rename" type="button">Rename</button>
+      <button class="menu-item" id="menu-redownload" type="button">Re-download</button>
+      <button class="menu-item" id="menu-copy" type="button">Copy link</button>
+      <button class="menu-item" id="menu-delete" type="button">Delete</button>
+    </div>
+  </main>
+
+  <dialog class="dialog" id="dup-dialog" aria-labelledby="dup-title" aria-describedby="dup-detail">
+    <h2 class="dialog-title" id="dup-title">You already downloaded this video.</h2>
+    <p class="hint" id="dup-detail"></p>
+    <div class="dialog-actions">
+      <button class="btn btn-secondary" id="dup-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="dup-again" type="button">Download again</button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="rename-dialog" aria-labelledby="rename-title">
+    <form id="rename-form" class="field" method="dialog">
+      <h2 class="dialog-title" id="rename-title">Rename file</h2>
+      <label class="label" for="rename-input">File name</label>
+      <div class="input-affix">
+        <input class="input" id="rename-input" type="text" spellcheck="false" autocomplete="off" aria-describedby="rename-msg">
+        <span class="input-suffix" id="rename-ext"></span>
+      </div>
+      <div class="field-msg" id="rename-msg" role="alert"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="rename-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Rename</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-detail">
+    <h2 class="dialog-title" id="delete-title"></h2>
+    <p class="hint" id="delete-detail"></p>
+    <div class="dialog-actions" id="delete-actions"></div>
+  </dialog>
+</body>
+</html>

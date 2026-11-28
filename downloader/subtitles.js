@@ -1,0 +1,43 @@
+const fs = require('fs');
+const path = require('path');
+
+// Subtitle languages a video offers: its own subtitles, plus auto-generated captions in the spoken
+// language (YouTube marks those "-orig"; the rest are machine translations and are left out).
+function listSubtitles(raw) {
+  const usable = ([code]) => code && code !== 'live_chat';
+  const manual = Object.entries(raw.subtitles || {}).filter(usable);
+  const autoAll = Object.entries(raw.automatic_captions || {}).filter(usable);
+  const orig = autoAll.filter(([code]) => code.endsWith('-orig'));
+  const have = new Set(manual.map(([code]) => code));
+  const auto = (orig.length ? orig : autoAll.filter(([code]) => !have.has(code))).slice(0, 20);
+  const label = (code, tracks) => (tracks?.[0]?.name || code).replace(/\s*\(Original\)$/i, '');
+  return [
+    ...manual.map(([code, t]) => ({ code, auto: false, label: label(code, t) })),
+    ...auto.map(([code, t]) => ({ code, auto: true, label: `${label(code, t)} (auto)` })),
+  ];
+}
+
+// subs: { code, auto: true | false | 'both', mode: 'srt' | 'embed' }. 'both' (playlists) takes the
+// video's own subtitles and falls back to auto captions. A .srt lands next to the video as "<name>.<lang>.srt".
+function subtitleArgs(subs) {
+  const escaped = subs.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); // --sub-langs takes a regex
+  const kinds = subs.auto === 'both' ? ['--write-subs', '--write-auto-subs'] : [subs.auto ? '--write-auto-subs' : '--write-subs'];
+  return [
+    ...kinds,
+    '--sub-langs', escaped,
+    ...(subs.mode === 'embed' ? ['--embed-subs'] : ['--convert-subs', 'srt']),
+  ];
+}
+
+// yt-dlp keeps the subtitle file it embedded when --write-subs is given; "Embed in video" should leave only the video.
+function removeEmbeddedLeftovers(file) {
+  const dir = path.dirname(file);
+  const base = path.basename(file, path.extname(file));
+  try {
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith(`${base}.`) && /\.(vtt|srt|ttml|srv\d|json3)$/.test(name)) fs.rmSync(path.join(dir, name), { force: true });
+    }
+  } catch {}
+}
+
+module.exports = { listSubtitles, subtitleArgs, removeEmbeddedLeftovers };

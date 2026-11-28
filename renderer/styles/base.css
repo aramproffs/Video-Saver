@@ -1,0 +1,122 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  font: var(--text-md) / 1.5 var(--font);
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+p, ul, h2, fieldset, legend { margin: 0; padding: 0; }
+fieldset { border: 0; min-width: 0; }
+ul { list-style: none; }
+[hidden] { display: none !important; }
+
+.app {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-3);
+}
+
+.field { display: flex; flex-direction: column; gap: var(--space-1); }
+
+.label-row { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
+.label { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.hint { font-size: var(--text-sm); color: var(--text-muted); }
+.hint:empty { display: none; }
+
+.divider { height: 1px; border: 0; margin: 0; background: var(--border); }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+
+/* Inputs */
+.input {
+  width: 100%;
+  min-height: var(--control);
+  padding: 0 12px;
+  font: inherit;
+  font-size: var(--text-lg);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+.input::placeholder { color: var(--text-muted); }
+.input:hover:not(:disabled) { border-color: var(--text-muted); }
+.input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
+.input[aria-invalid="true"] { border-color: var(--error); }
+.input[aria-invalid="true"]:focus-visible { outline-color: var(--error); }
+.input:disabled { color: var(--text-muted); background: var(--fill); border-color: var(--border); cursor: not-allowed; }
+.input-lg { min-height: 48px; }
+
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--control);
+  min-width: var(--control);
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: transform var(--dur) var(--ease-out);
+}
+.btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.btn:active:not(:disabled) { transform: scale(0.97); }
+.btn:disabled { cursor: not-allowed; color: var(--text-muted); }
+
+.btn-primary { color: var(--on-accent); background: var(--accent); }
+.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn-primary:active:not(:disabled) { background: var(--accent-active); }
+.btn-primary:disabled { background: var(--fill); }
+
+.btn-secondary { background: var(--surface); border-color: var(--border-strong); }
+.btn-secondary:hover:not(:disabled) { background: var(--fill); }
+.btn-secondary:active:not(:disabled) { background: var(--fill-hover); }
+.btn-secondary:disabled { background: var(--fill); border-color: var(--border); }
+
+.btn-ghost { padding: 0 12px; }
+.btn-ghost:hover:not(:disabled) { background: var(--fill); }
+.btn-ghost:active:not(:disabled) { background: var(--fill-hover); }
+
+.btn-block { width: 100%; min-height: 48px; font-size: var(--text-lg); }
+
+/* Loading spinner, shown only while a button has .is-loading */
+.spinner {
+  display: none;
+  width: 16px; height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 700ms linear infinite;
+}
+.is-loading .spinner { display: inline-block; }
+
+.icon { flex: none; width: 16px; height: 16px; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+@keyframes fade { from { opacity: 0; } }
+.enter { animation: enter var(--dur) var(--ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .enter { animation-name: fade; }
+  .spinner { animation: none; border-right-color: currentColor; opacity: 0.6; }
+  .btn, .bar-fill { transition: none; }
+  .btn:active:not(:disabled) { transform: none; }
+}

@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light;
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+
+  --space-half: 4px;
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+
+  --radius: 8px;
+  --radius-inner: 4px;
+  --control: 44px;
+
+  --dur: 160ms;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Light: neutrals tinted toward the accent hue (220). */
+  --bg: oklch(0.985 0.003 220);
+  --surface: oklch(0.997 0.002 220);
+  --fill: oklch(0.95 0.006 220);
+  --fill-hover: oklch(0.91 0.008 220);
+  --border: oklch(0.88 0.008 220);
+  --border-strong: oklch(0.62 0.012 220);
+  --text: oklch(0.23 0.012 220);
+  --text-muted: oklch(0.47 0.012 220);
+
+  --accent: oklch(0.52 0.1 218);
+  --accent-hover: oklch(0.47 0.1 218);
+  --accent-active: oklch(0.43 0.09 218);
+  --on-accent: oklch(0.985 0.004 218);
+  --focus: oklch(0.55 0.12 218);
+
+  --error: oklch(0.52 0.17 27);
+  --success: oklch(0.5 0.11 160);
+}
+
+/* Dark: chosen in Settings, set on <html data-theme="dark"> before first paint. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: oklch(0.2 0.008 220);
+  --surface: oklch(0.235 0.01 220);
+  --fill: oklch(0.265 0.01 220);
+  --fill-hover: oklch(0.31 0.012 220);
+  --border: oklch(0.32 0.01 220);
+  --border-strong: oklch(0.52 0.012 220);
+  --text: oklch(0.93 0.006 220);
+  --text-muted: oklch(0.72 0.01 220);
+
+  --accent: oklch(0.7 0.085 214);
+  --accent-hover: oklch(0.75 0.085 214);
+  --accent-active: oklch(0.66 0.08 214);
+  --on-accent: oklch(0.18 0.012 220);
+  --focus: oklch(0.76 0.11 212);
+
+  --error: oklch(0.74 0.14 27);
+  --success: oklch(0.76 0.12 160);
+}

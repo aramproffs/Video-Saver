@@ -1,0 +1,8 @@
+node_modules/
+bin/
+dist/
+www/
+mobile/android/engine/build/
+keystore.properties
+*.keystore
+*.jks
