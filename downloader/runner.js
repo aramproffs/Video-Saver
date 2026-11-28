@@ -1,0 +1,70 @@
+const { spawn, execFile } = require('child_process');
+const bin = require('./binaries');
+const { friendlyError } = require('./errors');
+
+const posix = process.platform !== 'win32';
+
+// Electron's own binary doubles as the Node runtime yt-dlp needs for YouTube's JS challenges.
+const baseArgs = () => ['--no-playlist', '--no-warnings', '--encoding', 'utf-8', '--ffmpeg-location', bin.ffmpeg, '--js-runtimes', `node:${process.execPath}`];
+
+function cancelError() {
+  return Object.assign(new Error('Download canceled.'), { cancelled: true });
+}
+
+// Kill the whole tree so a running ffmpeg merge stops too.
+function kill(child) {
+  if (posix) {
+    try {
+      process.kill(-child.pid, 'SIGTERM');
+    } catch {} // already exited
+  } else execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true });
+}
+
+function streamLines(stream, onLine) {
+  let buf = '';
+  stream.on('data', (d) => {
+    const lines = (buf + d).split(/\r?\n/);
+    buf = lines.pop();
+    lines.forEach(onLine);
+  });
+}
+
+// Runs yt-dlp. With onLine, stdout is streamed line by line; otherwise it is collected and resolved.
+function run(args, onLine) {
+  let child;
+  let cancelled = false;
+
+  const promise = bin.prepare().then(
+    () =>
+      new Promise((resolve, reject) => {
+        if (cancelled) return reject(cancelError());
+        child = spawn(bin.ytdlp, [...baseArgs(), ...args], {
+          windowsHide: true,
+          detached: posix,
+          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+        });
+        let out = '';
+        let err = '';
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
+        // --print implies quiet mode, which moves progress lines to stderr, so stream both.
+        if (onLine) [child.stdout, child.stderr].forEach((s) => streamLines(s, onLine));
+        else child.stdout.on('data', (d) => (out += d));
+        child.stderr.on('data', (d) => (err += d));
+        child.on('error', (e) => reject(new Error(e.code === 'ENOENT' ? 'yt-dlp is missing. Reinstall the app.' : e.message)));
+        child.on('close', (code) => {
+          if (cancelled) reject(cancelError());
+          else if (code === 0) resolve(out);
+          else reject(new Error(friendlyError(err)));
+        });
+      })
+  );
+
+  const cancel = () => {
+    cancelled = true;
+    if (child && child.exitCode === null) kill(child);
+  };
+  return { promise, cancel };
+}
+
+module.exports = { run };

@@ -1,0 +1,63 @@
+{
+  "name": "video-saver",
+  "productName": "Video Saver",
+  "version": "0.1.0",
+  "description": "Download YouTube and TikTok videos",
+  "main": "main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "postinstall": "node scripts/fetch-yt-dlp.js",
+    "dist": "electron-builder",
+    "android:sync": "node scripts/build-www.js && cap sync android",
+    "android:debug": "npm run android:sync && node scripts/android-build.js debug",
+    "android:release": "npm run android:sync && node scripts/android-build.js release"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "buffer": "^6.0.3",
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.0",
+    "esbuild": "^0.28.2",
+    "scrypt-js": "^3.0.1"
+  },
+  "build": {
+    "appId": "app.videosaver.desktop",
+    "productName": "Video Saver",
+    "files": [
+      "main/**",
+      "downloader/**",
+      "renderer/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.utilities"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Utility"
+    }
+  },
+  "allowScripts": {
+    "electron@38.8.6": true,
+    "ffmpeg-static@5.3.0": true
+  }
+}

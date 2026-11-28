@@ -1,0 +1,16 @@
+import { fileState } from '../host/files.js';
+
+// Node "fs" for the shared code in the WebView. Saved files are content URIs on Android, so
+// existsSync/statSync answer from the file state the host keeps fresh (host/files.js refresh and
+// publish). Each download writes into the app's own work folder; clean-up there is done natively
+// (VideoFiles.cleanWork), so the rest are no-ops.
+export const existsSync = (p) => fileState.get(p)?.exists ?? false;
+export const statSync = (p) => ({ size: fileState.get(p)?.size ?? 0 });
+export const readdirSync = () => [];
+export const rmSync = () => {};
+export const mkdirSync = () => {};
+export const accessSync = () => {};
+export const writeFileSync = () => {};
+export const renameSync = () => {};
+export const constants = { W_OK: 2 };
+export default { existsSync, statSync, readdirSync, rmSync, mkdirSync, accessSync, writeFileSync, renameSync, constants };

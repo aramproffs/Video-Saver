@@ -1,0 +1,49 @@
+import { $, h } from './dom.js';
+
+// Where each kind of error is shown: the box (section) it belongs to and its name in messages.
+const BOXES = {
+  url: ['url-section', 'Video link'],
+  quality: ['quality', 'Quality'],
+  subs: ['subs-section', 'Subtitles'],
+  thumbnail: ['thumb-section', 'Thumbnail'],
+  clip: ['clip-section', 'Clip'],
+  speed: ['speed-section', 'Playback speed'],
+  filename: ['filename-section', 'File name'],
+  folder: ['folder-section', 'Save folder'],
+};
+
+export const boxName = (field) => BOXES[field]?.[1] || '';
+
+function clear(box) {
+  box.classList.remove('has-error');
+  box.querySelector(':scope > .box-error')?.remove();
+}
+
+// Marks the box in red, shows the message right under it and brings it into view.
+// Returns false when the field has no box (the caller then shows the error elsewhere).
+export function showFieldError(field, message) {
+  const box = BOXES[field] && $(BOXES[field][0]);
+  if (!box || box.hidden) return false;
+  clear(box);
+  box.classList.add('has-error');
+  box.append(h('div', { className: 'field-msg box-error', role: 'alert', textContent: message }));
+  const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+  box.querySelector('input:not([type=hidden]):not(:disabled), select, button:not(:disabled)')?.focus({ preventScroll: true });
+  return true;
+}
+
+export function clearFieldErrors() {
+  for (const [id] of Object.values(BOXES)) {
+    const box = $(id);
+    if (box) clear(box);
+  }
+}
+
+// Changing anything inside a marked box removes its error.
+for (const [id] of Object.values(BOXES)) {
+  const box = $(id);
+  const reset = () => box.classList.contains('has-error') && clear(box);
+  box?.addEventListener('input', reset);
+  box?.addEventListener('change', reset);
+}

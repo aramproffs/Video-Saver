@@ -1,0 +1,32 @@
+// Video Saver's Android download engine: a Capacitor plugin around youtubedl-android
+// (bundled Python + yt-dlp + QuickJS, and ffmpeg). Included from android/settings.gradle.
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = 'com.videosaver.engine'
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        minSdkVersion rootProject.ext.minSdkVersion
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
+    implementation 'androidx.documentfile:documentfile:1.1.0'
+    implementation "androidx.core:core:$androidxCoreVersion" // notifications, foreground service
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion" // the plugin's activity (share intake)
+    implementation "androidx.activity:activity:$androidxActivityVersion" // ActivityResult for the folder picker
+}
