@@ -46,7 +46,7 @@ export async function askNotifications() {
   if (yes) await VideoEngine.requestPermissions({ permissions: ['notifications'] });
 }
 
-function explain(heading, text, confirm) {
+export function explain(heading, text, confirm) {
   const dialog = Object.assign(document.createElement('dialog'), { className: 'dialog' });
   dialog.innerHTML = `<h2 class="dialog-title"></h2><p class="hint"></p><div class="dialog-actions"><button class="btn btn-secondary" type="button">Not now</button><button class="btn btn-primary" type="button"></button></div>`;
   dialog.querySelector('h2').textContent = heading;

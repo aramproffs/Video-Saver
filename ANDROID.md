@@ -45,6 +45,10 @@ The same Gradle tasks also work directly: `cd android`, then `./gradlew assemble
 Files are saved to **Downloads/Video Saver** (visible in the gallery and file manager), or to a folder
 picked with **Change folder**. Android 7 to 9 phones need a picked folder before the first download.
 
+**Updates:** when a newer version is published on GitHub (see RELEASING.md), the app offers it at
+start. "Update" downloads it in the app; Android then asks once to allow installing apps from
+Video Saver, and to confirm the install. History and settings are kept.
+
 If downloads stop while the screen is off (some phones, Xiaomi among them, are strict), open
 Settings > Background > **Allow background downloads**. On Xiaomi phones also set the app's battery
 saver to "No restrictions" in the system app info.
