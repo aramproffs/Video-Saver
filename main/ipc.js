@@ -15,6 +15,7 @@ const lock = require('./history-lock');
 // Errors travel as values so the renderer gets our message, not Electron's wrapper text.
 const wrap = (fn) => fn().then((value) => ({ ok: true, ...value }), (e) => ({ ok: false, error: e.message, cancelled: !!e.cancelled }));
 
+ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('settings:get', () => ({ saveDir: settings.get().saveDir, history: store.list() }));
 
 // Sync so the preload can set the theme before the page first paints.

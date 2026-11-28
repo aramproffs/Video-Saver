@@ -1,6 +1,9 @@
 # Structure
 
-- `package.json` - scripts (start, dist, release:desktop, android:sync/debug/release), deps, electron-builder config (bundles bin/ and ffmpeg-static, installer name, GitHub Releases as update source)
+- `package.json` - scripts (start, dist, release:desktop, android:sync/debug/release), deps, electron-builder config (bundles bin/, ffmpeg-static, LICENSE and notices, installer name, GitHub Releases as update source)
+- `README.md` - project page on GitHub: what the app does, download and install, fair use, building, license
+- `LICENSE` - GNU GPL v3 (required by youtubedl-android and FFmpeg)
+- `THIRD_PARTY_NOTICES.md` - bundled programs and libraries with their licenses and sources (shipped inside both apps)
 - `RELEASING.md` - how to publish an update (desktop installer and Android APKs) to GitHub Releases
 - `capacitor.config.json` - Android app id `app.videosaver.android`, name, web folder `www/`
 - `ANDROID.md` - Android prerequisites, build commands, installing the APK, backing up the release keystore
@@ -9,7 +12,7 @@
 
 ## scripts/
 - `scripts/fetch-yt-dlp.js` - downloads the yt-dlp binary for the target OS into bin/ (runs on postinstall)
-- `scripts/build-www.js` - assembles `www/` (build output): `renderer/` plus the esbuild bundle of mobile/web/android-api.js with the shared downloader/ code (process layer and Node built-ins swapped for mobile/web/ versions)
+- `scripts/build-www.js` - assembles `www/` (build output): `renderer/`, LICENSE and notices, plus the esbuild bundle of mobile/web/android-api.js with the shared downloader/ code (process layer and Node built-ins swapped for mobile/web/ versions)
 - `scripts/android-build.js` - runs Gradle (finds JDK 21 and the SDK), sets versionName from package.json and bumps versionCode, copies APKs to `dist/android/` with the version in the name
 
 ## mobile/ (Android only)
@@ -39,7 +42,7 @@
 ## main/
 - `main/main.js` - app entry: creates the window (restored size/position, minimize to tray), tray, blocks navigation, starts the yt-dlp update check and the app updater
 - `main/updater.js` - installed builds check GitHub Releases for a newer version (start and every 6 h), download it, install on quit
-- `main/preload.js` - exposes `window.api` (IPC calls) to the renderer; applies the saved theme before first paint
+- `main/preload.js` - exposes `window.api` (IPC calls, app version) to the renderer; applies the saved theme before first paint
 - `main/ipc.js` - IPC handlers: settings, theme, prefs, folder dialog, info fetch, downloads (single, batch, pause, resume), history (re-download, delete to trash, clear), show/open file
 - `main/settings.js` - settings.json in userData: load and save (save folder, theme, prefs, history)
 - `main/prefs.js` - Settings-panel preferences with defaults and validation (notifications, sound, minimize to tray, save history)
@@ -97,7 +100,7 @@
 - `renderer/components/url-input.js` - link field, paste, drag-and-drop, links shared from outside (Android), platform detection and badge, field errors
 - `renderer/components/preview.js` - thumbnail, title, channel, duration (or video count for playlists), skeleton
 - `renderer/components/playlist-list.js` - playlist rows (checkbox, thumbnail, title, duration/status), Select all/none, "N of M selected", Load more, marks and unselects already-downloaded items
-- `renderer/components/settings.js` - settings popover (gear in header) with the Light / Dark theme switch
+- `renderer/components/settings.js` - settings popover (gear in header) with the Light / Dark theme switch and the About section (version, GPL notice)
 - `renderer/components/prefs-toggles.js` - Settings checkboxes for notifications, sound, minimize to tray and save to history
 - `renderer/components/pin-settings.js` - Settings: lock history with a PIN, Lock now, Remove PIN
 - `renderer/components/history-lock.js` - PIN prompt shown in place of the history list while it is locked

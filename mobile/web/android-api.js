@@ -3,6 +3,7 @@
 // queue; downloader/), bundled into www/ by scripts/build-www.js. Only storage actions (rename,
 // delete, open, folder) go through the native VideoFiles plugin.
 import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
 import * as downloader from '../../downloader/index.js';
 import { sanitize } from '../../downloader/filename.js';
 import * as settings from './host/settings.js';
@@ -144,4 +145,5 @@ window.api = {
   },
   thumbSrc: (file) => Capacitor.convertFileSrc(`file://${file}`),
   engineVersion: async () => (await engineReady).version,
+  appVersion: async () => (await App.getInfo()).version,
 };

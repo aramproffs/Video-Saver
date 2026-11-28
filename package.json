@@ -3,6 +3,7 @@
   "productName": "Video Saver",
   "version": "0.2.0",
   "description": "Download YouTube and TikTok videos",
+  "license": "GPL-3.0-or-later",
   "main": "main/main.js",
   "scripts": {
     "start": "electron .",
@@ -41,7 +42,9 @@
       {
         "from": "bin",
         "to": "bin"
-      }
+      },
+      "LICENSE",
+      "THIRD_PARTY_NOTICES.md"
     ],
     "asarUnpack": [
       "node_modules/ffmpeg-static/**"

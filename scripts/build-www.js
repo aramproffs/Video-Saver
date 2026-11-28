@@ -31,6 +31,8 @@ const androidHost = {
 
 fs.rmSync(www, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'renderer'), www, { recursive: true });
+// The license and third-party notices travel inside the APK (GPL-3.0).
+for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) fs.copyFileSync(path.join(root, f), path.join(www, f));
 esbuild
   .build({
     entryPoints: [path.join(web, 'android-api.js')],
