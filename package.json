@@ -1,7 +1,7 @@
 {
   "name": "video-saver",
   "productName": "Video Saver",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Download YouTube and TikTok videos",
   "license": "GPL-3.0-or-later",
   "main": "main/main.js",
