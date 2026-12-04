@@ -1,6 +1,6 @@
 {
   "appId": "app.videosaver.android",
-  "appName": "Video Saver",
+  "appName": "Media Saver",
   "webDir": "www",
   "android": {
     "path": "android"

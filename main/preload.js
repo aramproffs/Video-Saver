@@ -1,20 +1,40 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
-// <html> does not exist yet when the preload runs, so apply the theme the moment it is created.
-const theme = ipcRenderer.sendSync('theme:get');
+// <html> does not exist yet when the preload runs, so apply the theme (and the two-column setting for wide
+// windows) the moment it is created. Same mapping as renderer/lib/theme.js (the sandboxed preload cannot import it).
+const choice = ipcRenderer.sendSync('theme:get');
+const theme = choice === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : choice;
+const wide = ipcRenderer.sendSync('layout:wide');
 new MutationObserver((_, observer) => {
   if (!document.documentElement) return;
+  document.documentElement.dataset.themeChoice = choice;
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.wide = wide ? 'on' : 'off';
   observer.disconnect();
 }).observe(document, { childList: true });
 
 contextBridge.exposeInMainWorld('api', {
   appVersion: () => ipcRenderer.invoke('app:version'),
+  selfCheck: () => ipcRenderer.invoke('app:check'),
+  updateState: () => ipcRenderer.invoke('update:state'),
+  installUpdate: () => ipcRenderer.invoke('update:install'),
+  onUpdateState: (cb) => ipcRenderer.on('update:state', (_e, s) => cb(s)),
+  openLink: (url) => ipcRenderer.invoke('app:open-link', url),
   setTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
   getPrefs: () => ipcRenderer.invoke('prefs:get'),
   setPrefs: (patch) => ipcRenderer.invoke('prefs:set', patch),
+  engineVersion: () => ipcRenderer.invoke('engine:version'),
+  updateEngine: () => ipcRenderer.invoke('engine:update'),
+  cookieState: () => ipcRenderer.invoke('cookies:state'),
+  importBrowserCookies: (browser) => ipcRenderer.invoke('cookies:browser', browser),
+  importCookieFile: (text) => ipcRenderer.invoke('cookies:file', text),
+  clearCookies: () => ipcRenderer.invoke('cookies:clear'),
+  soundFiles: () => ipcRenderer.invoke('sound:files'),
+  saveCustomSound: (kind, name, bytes) => ipcRenderer.invoke('sound:save', kind, name, bytes),
+  removeCustomSound: (kind) => ipcRenderer.invoke('sound:remove', kind),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
+  openFolder: () => ipcRenderer.invoke('folder:open'),
   fetchInfo: (url) => ipcRenderer.invoke('info:fetch', url),
   download: (url, opts) => ipcRenderer.invoke('download:start', url, opts),
   cancel: () => ipcRenderer.invoke('download:cancel'),
@@ -28,9 +48,11 @@ contextBridge.exposeInMainWorld('api', {
   discardQueue: () => ipcRenderer.invoke('queue:discard'),
   playlistMore: (url, offset) => ipcRenderer.invoke('playlist:more', url, offset),
   clearHistory: () => ipcRenderer.invoke('history:clear'),
+  undoClearHistory: () => ipcRenderer.invoke('history:undo-clear'),
   downloaded: (ids, format) => ipcRenderer.invoke('history:downloaded', ids, format),
   redownload: (id) => ipcRenderer.invoke('history:redownload', id),
   deleteHistory: (id, deleteFile) => ipcRenderer.invoke('history:delete', id, deleteFile),
+  undoDeleteHistory: () => ipcRenderer.invoke('history:undo-delete'),
   renameHistory: (id, name) => ipcRenderer.invoke('history:rename', id, name),
   lockState: () => ipcRenderer.invoke('lock:state'),
   unlockHistory: (pin) => ipcRenderer.invoke('lock:unlock', pin),

@@ -1,23 +1,24 @@
-import { $, h } from '../lib/dom.js';
+import { $ } from '../lib/dom.js';
+import { applyTheme, normalize } from '../lib/theme.js';
+import * as about from './about-settings.js';
 
+const panel = $('settings');
 const options = $('theme-options');
 
-// The preload already applied the saved theme; this keeps the switch in sync and saves changes.
+// The preload already applied the saved theme; this keeps the picker in sync and saves changes.
 export function init() {
-  const current = document.documentElement.dataset.theme || 'light';
+  const current = normalize(document.documentElement.dataset.themeChoice);
+  applyTheme(current); // also starts following the OS when the choice is "system"
   options.querySelector(`input[value="${current}"]`).checked = true;
   options.addEventListener('change', (e) => {
-    document.documentElement.dataset.theme = e.target.value;
+    applyTheme(e.target.value, true);
     window.api.setTheme(e.target.value);
   });
-  addAbout();
-}
-
-// Last section of Settings: version and the license notice (GPL-3.0 asks programs with a user
-// interface to show one). Added from here so it stays below the Android-only sections.
-async function addAbout() {
-  const text = h('p', { className: 'hint' });
-  $('settings').append(h('section', { className: 'settings-section' }, h('h2', { className: 'settings-title' }, 'About'), text));
-  const version = await window.api.appVersion().catch(() => '');
-  text.textContent = `Video Saver ${version}. Free software under the GNU General Public License v3, with no warranty. Source code and licenses: github.com/aramproffs/Video-Saver`;
+  // Tabbing out of the open panel closes it, so focus never lands on a control hidden under it. Focus
+  // that leaves the window (a file dialog) keeps it open; so does the gear, which toggles it itself.
+  panel.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget;
+    if (to && !panel.contains(to) && to !== $('settings-button')) panel.hidePopover();
+  });
+  about.init();
 }

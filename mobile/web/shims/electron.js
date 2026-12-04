@@ -6,13 +6,14 @@ export const net = { isOnline: () => navigator.onLine };
 
 export class Notification {
   static isSupported = () => true;
-  constructor({ title, body }) {
+  constructor({ title, body, silent }) {
     this.title = title;
     this.body = body;
+    this.silent = silent;
   }
   on() {} // tapping opens the app (set natively)
   show() {
-    VideoEngine.notify({ title: this.title, body: this.body || '' });
+    VideoEngine.notify({ title: this.title, body: this.body || '', silent: this.silent !== false });
   }
 }
 

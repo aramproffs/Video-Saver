@@ -1,9 +1,13 @@
 package com.videosaver.engine
 
 import android.Manifest
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.net.Uri
+import android.util.Base64
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
@@ -75,7 +79,7 @@ class VideoEnginePlugin : Plugin() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(call.getString("body") ?: ""))
             .setContentIntent(tap)
             .setAutoCancel(true)
-            .setSilent(true) // the app plays its own sound when "Play sound" is on
+            .setSilent(call.getBoolean("silent", true) ?: true) // the app plays its own sound unless the channel's sound is chosen
             .build()
         val nm = NotificationManagerCompat.from(context)
         if (nm.areNotificationsEnabled()) nm.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), n)
@@ -112,6 +116,81 @@ class VideoEnginePlugin : Plugin() {
         val intent = if (Build.VERSION.SDK_INT >= 26) Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        call.resolve()
+    }
+
+    private var player: MediaPlayer? = null
+
+    /**
+     * Plays a completion/error sound on the notification stream, so it follows the notification
+     * volume, silent mode and Do Not Disturb. asset: path in the web assets (assets/sounds/x.mp3);
+     * custom: a file saved by saveSound; channel=true: the "Finished downloads" channel's sound.
+     */
+    @PluginMethod
+    fun playSound(call: PluginCall) {
+        val volume = (call.getFloat("volume") ?: 0.7f).coerceIn(0f, 1f)
+        try {
+            player?.release()
+            player = MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                val asset = call.getString("asset")
+                val custom = call.getString("custom")
+                when {
+                    asset != null -> context.assets.openFd("public/$asset").use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
+                    custom != null -> setDataSource(File(soundDir(), File(custom).name).path)
+                    else -> setDataSource(context, channelSound())
+                }
+                setVolume(volume, volume)
+                setOnCompletionListener { it.release(); if (player === it) player = null }
+                prepare()
+                start()
+            }
+            call.resolve()
+        } catch (e: Throwable) {
+            call.reject("Could not play the sound.")
+        }
+    }
+
+    private fun soundDir() = File(context.filesDir, "sounds").apply { mkdirs() }
+
+    private fun channelSound(): Uri =
+        (if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager::class.java).getNotificationChannel(DownloadService.CHANNEL_DONE)?.sound else null)
+            ?: Settings.System.DEFAULT_NOTIFICATION_URI
+
+    /** Stores a picked custom sound (base64 data) as sounds/<name>, replacing the previous one of that kind ("done-" / "error-"). */
+    @PluginMethod
+    fun saveSound(call: PluginCall) {
+        val name = File(call.getString("name") ?: "").name
+        val kind = name.substringBefore('-')
+        if (kind !in listOf("done", "error")) return call.reject("Invalid sound name.")
+        scope.launch {
+            try {
+                soundDir().listFiles { f -> f.name.startsWith("$kind-") }?.forEach { it.delete() }
+                File(soundDir(), name).writeBytes(Base64.decode(call.getString("data") ?: "", Base64.DEFAULT))
+                call.resolve()
+            } catch (e: Throwable) {
+                call.reject("Could not save the sound.")
+            }
+        }
+    }
+
+    /** Deletes the stored custom sound of a kind ("done" / "error"). */
+    @PluginMethod
+    fun removeSound(call: PluginCall) {
+        val kind = call.getString("kind")
+        if (kind !in listOf("done", "error")) return call.reject("Invalid sound kind.")
+        soundDir().listFiles { f -> f.name.startsWith("$kind-") }?.forEach { it.delete() }
+        call.resolve()
+    }
+
+    /** Opens Android's settings for the "Finished downloads" channel, where its sound can be changed (Android 8+). */
+    @PluginMethod
+    fun openSoundSettings(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < 26) return call.reject("Not supported before Android 8.")
+        context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            .putExtra(Settings.EXTRA_CHANNEL_ID, DownloadService.CHANNEL_DONE)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         call.resolve()
     }
 
@@ -201,6 +280,7 @@ class VideoEnginePlugin : Plugin() {
                 }
                 val code = p.waitFor()
                 val cancelled = ffmpegs.remove(id) == null
+                if (code == 0 && !cancelled) file.parentFile?.mkdirs() // e.g. a slideshow's image folder
                 val ok = code == 0 && !cancelled && tmp.renameTo(file)
                 if (!ok) tmp.delete()
                 call.resolve(JSObject().put("code", if (ok) 0 else maxOf(code, 1)).put("err", last.joinToString("\n")).put("cancelled", cancelled))
@@ -212,18 +292,32 @@ class VideoEnginePlugin : Plugin() {
         }
     }
 
-    /** Updates yt-dlp to the latest stable release; resolves { status, version }. */
+    /** Updates yt-dlp to the latest release of channel ("stable" or "nightly"); resolves { status, version }. */
     @PluginMethod
     fun update(call: PluginCall) {
+        val channel = if (call.getString("channel") == "nightly") YoutubeDL.UpdateChannel._NIGHTLY else YoutubeDL.UpdateChannel._STABLE
         scope.launch {
             try {
                 ensureInit().await()
-                val status = YoutubeDL.getInstance().updateYoutubeDL(context, YoutubeDL.UpdateChannel._STABLE)
+                val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
                 call.resolve(JSObject().put("status", status?.name ?: "").put("version", YoutubeDL.getInstance().versionName(context)))
             } catch (e: Throwable) {
                 call.reject(e.message ?: "Update failed.")
             }
         }
+    }
+
+    /** The sign-in cookies (cookies.txt text) as a file for yt-dlp's --cookies; empty text deletes it. Resolves { path }. */
+    @PluginMethod
+    fun setCookies(call: PluginCall) {
+        val file = File(context.filesDir, "cookies.txt")
+        val text = call.getString("text") ?: ""
+        if (text.isEmpty()) {
+            file.delete()
+            return call.resolve(JSObject().put("path", ""))
+        }
+        file.writeText(text)
+        call.resolve(JSObject().put("path", file.absolutePath))
     }
 
     // Where yt-dlp writes while downloading (app-specific storage, no permission needed).

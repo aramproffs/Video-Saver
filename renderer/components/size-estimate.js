@@ -1,28 +1,33 @@
 import { $ } from '../lib/dom.js';
 import { formatBytes } from '../lib/bytes.js';
-import { parseTime } from '../lib/time.js';
+import { range as clipRange } from './clip-inputs.js';
 
-const line = $('size-estimate');
 let getState = () => null;
 
-// "Estimated size: about 52.7 MB" for the chosen quality (or MP3), scaled to the clip when one is set.
-export function update() {
+// "~53 MB" for a quality id (or 'mp3') of the loaded video, scaled to the clip when one is set; '' when
+// unknown or no single video is loaded. The quality buttons show it for each quality.
+export function forQuality(id) {
   const s = getState();
-  const total = s?.info?.sizes?.[s.format === 'mp3' ? 'mp3' : s.quality];
-  if (!total) return (line.hidden = true);
+  const total = s?.info?.sizes?.[id];
+  if (!total) return '';
   let bytes = total;
-  const start = parseTime($('clip-start').value);
-  const end = parseTime($('clip-end').value);
+  const { start, end } = clipRange();
   if ($('clip-on').checked && start != null && end > start && s.info.duration) bytes *= (end - start) / s.info.duration;
-  line.textContent = `Estimated size: about ${formatBytes(bytes)}`;
-  line.hidden = false;
+  return `~${formatBytes(bytes, true)}`;
 }
 
-// getState() returns { info, quality, format } or null when no single video is loaded.
-export function init(state) {
+// The estimate for the chosen quality (or MP3), for the Download button.
+export function text() {
+  const s = getState();
+  return s ? forQuality(s.format === 'mp3' ? 'mp3' : s.quality) : '';
+}
+
+// getState() returns { info, quality, format } or null when no single video is loaded;
+// onChange runs when a choice that changes the size is edited.
+export function init(state, onChange) {
   getState = state;
-  for (const id of ['quality-options', 'format-options', 'clip-on', 'clip-start', 'clip-end']) {
-    $(id).addEventListener('change', update);
-    $(id).addEventListener('input', update);
+  for (const id of ['quality-options', 'clip-on', 'clip-start', 'clip-end']) {
+    $(id).addEventListener('change', onChange);
+    $(id).addEventListener('input', onChange);
   }
 }

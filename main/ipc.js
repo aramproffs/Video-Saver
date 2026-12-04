@@ -8,22 +8,49 @@ const batch = require('./batch');
 const thumbs = require('./thumbs');
 const { notifyResult } = require('./notifications');
 const indicator = require('./progress-indicator');
-const { renameDownload } = require('./rename-file');
+const { renameDownload, subtitlesOf } = require('./rename-file');
 const fs = require('fs');
 const lock = require('./history-lock');
+const sound = require('./sound');
 
 // Errors travel as values so the renderer gets our message, not Electron's wrapper text.
-const wrap = (fn) => fn().then((value) => ({ ok: true, ...value }), (e) => ({ ok: false, error: e.message, cancelled: !!e.cancelled }));
+// `update`: an engine update may fix it ("Update engine and retry").
+const { needsUpdate } = require('../downloader/errors');
+const wrap = (fn) => fn().then((value) => ({ ok: true, ...value }), (e) => ({ ok: false, error: e.message, cancelled: !!e.cancelled, update: needsUpdate(e.message) }));
 
 ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('app:check', () => require('./self-check').check());
+// Settings > About: app update state, "Restart to update", and links (only this app's GitHub pages).
+const updater = require('./updater');
+ipcMain.handle('update:state', () => updater.state());
+ipcMain.handle('update:install', () => updater.install());
+ipcMain.handle('app:open-link', (_e, url) => /^https:\/\/github\.com\/aramproffs\/Video-Saver(\/[\w./-]*)?$/.test(String(url)) && shell.openExternal(url));
 ipcMain.handle('settings:get', () => ({ saveDir: settings.get().saveDir, history: store.list() }));
 
 // Sync so the preload can set the theme before the page first paints.
-ipcMain.on('theme:get', (e) => (e.returnValue = settings.get().theme));
-ipcMain.handle('theme:set', (_e, theme) => settings.save({ theme: theme === 'dark' ? 'dark' : 'light' }).theme);
+// Older versions saved only "light" / "dark", which stay valid; anything unknown becomes Light.
+const THEMES = ['system', 'light', 'dark', 'dark-blue'];
+const themeOf = (t) => (THEMES.includes(t) ? t : 'light');
+ipcMain.on('theme:get', (e) => (e.returnValue = themeOf(settings.get().theme)));
+ipcMain.handle('theme:set', (_e, theme) => settings.save({ theme: themeOf(theme) }).theme);
 
 ipcMain.handle('prefs:get', () => prefs.get());
+// Read by the preload before first paint, so a wide window starts in the right layout.
+ipcMain.on('layout:wide', (e) => (e.returnValue = prefs.get().wideLayout));
+// Download engine (yt-dlp): version for Settings; update on a channel change or "Update engine and retry".
+const binaries = require('../downloader/binaries');
+ipcMain.handle('engine:version', () => binaries.version());
+ipcMain.handle('engine:update', async () => ({ ok: await binaries.update(prefs.get().engineChannel), version: await binaries.version() }));
+// Sign-in cookies (private stories, private or age-restricted videos), kept in userData/cookies.txt.
+const cookies = require('../downloader/cookies');
+ipcMain.handle('cookies:state', () => cookies.state());
+ipcMain.handle('cookies:browser', (_e, browser) => wrap(async () => ({ state: await cookies.importBrowser(browser) })));
+ipcMain.handle('cookies:file', (_e, text) => wrap(async () => ({ state: cookies.save(String(text)) })));
+ipcMain.handle('cookies:clear', () => cookies.clear());
 ipcMain.handle('prefs:set', (_e, patch) => wrap(async () => ({ prefs: prefs.set(patch) })));
+ipcMain.handle('sound:files', () => sound.list());
+ipcMain.handle('sound:save', (_e, kind, name, bytes) => wrap(async () => ({ prefs: sound.saveCustom(kind, name, bytes) })));
+ipcMain.handle('sound:remove', (_e, kind) => wrap(async () => ({ prefs: sound.removeCustom(kind) })));
 
 ipcMain.handle('folder:choose', async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
@@ -32,8 +59,15 @@ ipcMain.handle('folder:choose', async (e) => {
   settings.save({ saveDir: r.filePaths[0] });
   return r.filePaths[0];
 });
+ipcMain.handle('folder:open', () => shell.openPath(settings.get().saveDir));
 
-ipcMain.handle('info:fetch', (_e, url) => wrap(async () => ({ info: await downloader.fetchInfo(url) })));
+// A new link stops the yt-dlp still fetching the previous one.
+let infoHold = {};
+ipcMain.handle('info:fetch', (_e, url) => {
+  infoHold.cancel?.();
+  const hold = (infoHold = {});
+  return wrap(async () => ({ info: await downloader.fetchInfo(url, hold) }));
+});
 
 const sender = (e) => (p) => {
   indicator.track(p);
@@ -59,10 +93,10 @@ ipcMain.handle('history:redownload', async (e, id) =>
 );
 ipcMain.handle('history:clear', () => {
   if (lock.isLocked()) return [];
-  store.clear();
-  thumbs.prune(store.all());
+  store.clear(); // thumbnails stay until the next prune, for Undo
   return store.list();
 });
+ipcMain.handle('history:undo-clear', () => (lock.isLocked() ? [] : (store.undoClear(), store.list())));
 // History lock (PIN). Locked: the list is empty and history actions refuse to run.
 const unlockedOnly = () => {
   if (lock.isLocked()) throw new Error('History is locked.');
@@ -82,17 +116,24 @@ ipcMain.handle('history:rename', (_e, id, name) =>
     return { history: store.list() };
   })
 );
-// Removes a history row; with deleteFile the file goes to the trash (recoverable) first.
+// Removes a history row; with deleteFile the file goes to the trash (recoverable) first. A row removed
+// on its own can be put back ("Undo"), so its thumbnail stays until the next prune.
 ipcMain.handle('history:delete', (_e, id, deleteFile) =>
   wrap(async () => {
     unlockedOnly();
     const entry = store.find(id);
-    if (deleteFile && entry?.file) await shell.trashItem(entry.file);
+    if (!deleteFile) return store.removeWithUndo(id), { history: store.list() };
+    if (entry?.file) {
+      const subtitles = subtitlesOf(entry.file); // listed before the video goes
+      await shell.trashItem(entry.file);
+      for (const srt of subtitles) await shell.trashItem(srt).catch(() => {});
+    }
     store.remove(id);
     thumbs.prune(store.all());
     return { history: store.list() };
   })
 );
+ipcMain.handle('history:undo-delete', () => (lock.isLocked() ? [] : (store.undoRemove(), store.list())));
 ipcMain.handle('file:show', (_e, file) => store.hasFile(file) && shell.showItemInFolder(file));
 ipcMain.handle('file:open', (_e, file) => store.hasFile(file) && shell.openPath(file));
 

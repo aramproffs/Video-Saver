@@ -7,8 +7,6 @@ function extraArgs(opts) {
   // Clip: cut at exact times; keyframes are forced at the cuts so the clip starts cleanly.
   if (opts.clip) args.push('--download-sections', `*${opts.clip.start}-${opts.clip.end}`, '--force-keyframes-at-cuts');
   if (opts.subs && opts.format !== 'mp3') args.push(...subtitleArgs(opts.subs));
-  // "Save thumbnail as image": <name>.jpg next to the file.
-  if (opts.thumbnail) args.push('--write-thumbnail', '--convert-thumbnails', 'jpg');
   return args;
 }
 

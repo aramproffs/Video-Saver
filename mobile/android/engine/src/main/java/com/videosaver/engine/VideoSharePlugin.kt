@@ -1,6 +1,8 @@
 package com.videosaver.engine
 
+import android.content.ClipboardManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import com.getcapacitor.JSObject
@@ -52,5 +54,13 @@ class VideoSharePlugin : Plugin() {
             PackageManager.DONT_KILL_APP,
         )
         call.resolve(JSObject().put("enabled", on))
+    }
+
+    /** Text on the clipboard, for the Paste button: Android's WebView does not let the page read it. */
+    @PluginMethod
+    fun readClipboard(call: PluginCall) {
+        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(context).toString() else ""
+        call.resolve(JSObject().put("text", text))
     }
 }

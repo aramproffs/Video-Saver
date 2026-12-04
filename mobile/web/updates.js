@@ -11,7 +11,7 @@ export async function checkForUpdate() {
   if (Date.now() < Number(localStorage.getItem('update-snoozed-until') || 0)) return;
   const u = await VideoUpdate.check().catch(() => null); // offline or no release: ask next launch
   if (!u?.available) return;
-  const yes = await explain('Update available', `Video Saver ${u.version} is available (you have ${u.current}). Download and install it now?`, 'Update');
+  const yes = await explain('Update available', `Media Saver ${u.version} is available (you have ${u.current}). Download and install it now?`, 'Update');
   if (!yes) return localStorage.setItem('update-snoozed-until', String(Date.now() + SNOOZE));
   await download();
 }

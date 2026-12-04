@@ -1,0 +1,29 @@
+# Builds the Mac app on GitHub's Macs (electron-builder cannot build it on Windows) and uploads it to the
+# draft release of the version in package.json, the same draft `npm run release:desktop` fills (RELEASING.md).
+# Run it by hand: Actions > Mac app > Run workflow.
+name: Mac app
+
+on: workflow_dispatch
+
+permissions:
+  contents: write # create or fill the draft release
+
+jobs:
+  build:
+    runs-on: macos-latest # Apple silicon
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Build for Apple silicon
+        run: npx electron-builder --mac --arm64 --publish always
+      # npm ci fetched ffmpeg for this Apple silicon runner; the Intel app needs Intel's (yt-dlp_macos runs on both).
+      - name: Build for Intel
+        run: |
+          rm node_modules/ffmpeg-static/ffmpeg
+          npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
+          npx electron-builder --mac --x64 --publish always

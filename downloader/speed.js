@@ -4,9 +4,9 @@ const bin = require('./binaries');
 const { speedArgs, speedProgress } = require('./speed-args');
 
 // Re-times a downloaded file to play at `factor` (0.5 to 2). The file is re-encoded, so it is
-// written to a temp file and swapped in. onProgress(0..1); `seconds` is the input length.
-function applySpeed(file, factor, seconds, onProgress) {
-  const { tmp, args } = speedArgs(file, factor);
+// written to a temp file and swapped in. onProgress(0..1); `seconds` is the input length; stereo: see speed-args.js.
+function applySpeed(file, factor, seconds, onProgress, stereo) {
+  const { tmp, args } = speedArgs(file, factor, stereo);
   const child = spawn(bin.ffmpeg, args, { windowsHide: true });
   let cancelled = false;
   let err = '';

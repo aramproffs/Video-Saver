@@ -40,7 +40,7 @@ export async function askNotifications() {
   localStorage.setItem('asked-notifications', '1');
   const yes = await explain(
     'Allow notifications?',
-    'Video Saver shows download progress in a notification, so downloads keep going when you leave the app or turn off the screen.',
+    'Media Saver shows download progress in a notification, so downloads keep going when you leave the app or turn off the screen.',
     'Continue'
   );
   if (yes) await VideoEngine.requestPermissions({ permissions: ['notifications'] });
@@ -63,12 +63,13 @@ export function explain(heading, text, confirm) {
   });
 }
 
-// Settings > Background: some phones stop long downloads to save battery; this asks for an exemption.
+// Settings > Notifications > Background downloads: some phones stop long downloads to save battery;
+// this asks for an exemption, and for the notification permission when it is off.
 export function addBatterySetting() {
-  const section = document.createElement('section');
-  section.className = 'settings-section';
-  section.innerHTML = '<h2 class="settings-title">Background</h2><p class="hint" id="notify-hint" hidden>Notifications are off, so download progress is not shown and downloads may stop in the background.</p><button class="btn btn-secondary" id="notify-button" type="button" hidden>Turn on notifications</button><p class="hint" id="battery-hint"></p><button class="btn btn-secondary" id="battery-button" type="button">Allow background downloads</button>';
-  $('settings').append(section);
+  const box = document.createElement('div');
+  box.className = 'field';
+  box.innerHTML = '<span class="label">Background downloads</span><p class="hint" id="notify-hint" hidden>Notifications are off, so download progress is not shown and downloads may stop in the background.</p><button class="btn btn-secondary" id="notify-button" type="button" hidden>Turn on notifications</button><p class="hint" id="battery-hint"></p><button class="btn btn-secondary" id="battery-button" type="button">Allow background downloads</button>';
+  $('settings-notifications').append(box);
   const refresh = async () => {
     const { enabled } = await VideoEngine.notificationStatus();
     $('notify-hint').hidden = $('notify-button').hidden = enabled;

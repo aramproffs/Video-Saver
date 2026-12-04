@@ -11,6 +11,7 @@ thumb.addEventListener('error', () => (thumb.hidden = true));
 
 export function showSkeleton() {
   root.classList.add('is-loading');
+  root.classList.remove('is-account');
   root.setAttribute('aria-busy', 'true');
   title.textContent = 'Fetching video info';
   channel.textContent = '';
@@ -19,14 +20,25 @@ export function showSkeleton() {
   reveal(root);
 }
 
+// A list's length: its real total while more pages remain ("132 videos", or "100+" when unknown), else
+// the videos actually listed (TikTok counts private ones it does not list).
+function listLength(info) {
+  const n = info.hasMore ? info.total ?? `${info.entries.length}+` : info.entries.length;
+  return `${n} ${n === 1 ? 'video' : 'videos'}`;
+}
+
+// Channels and profiles show their round profile picture (`avatar`) instead of a video thumbnail.
 export function show(info) {
   root.classList.remove('is-loading');
   root.removeAttribute('aria-busy');
-  thumb.hidden = !info.thumbnail;
-  if (info.thumbnail) thumb.src = info.thumbnail;
+  const src = info.avatar || info.thumbnail;
+  root.classList.toggle('is-account', !!info.avatar);
+  thumb.hidden = !src;
+  if (src) thumb.src = src;
   title.textContent = info.title;
   channel.textContent = info.channel;
-  if (info.kind === 'playlist') duration.textContent = `${info.total ?? info.entries.length}${info.total || !info.hasMore ? '' : '+'} videos`;
+  if (info.kind === 'playlist') duration.textContent = listLength(info);
+  else if (info.kind === 'slideshow') duration.textContent = info.story ? 'Story' : info.slides === 1 ? 'Photo' : `${info.slides} slides`;
   else duration.textContent = info.duration ? formatDuration(info.duration) : '';
   reveal(root);
 }

@@ -3,15 +3,21 @@ const path = require('path');
 
 // Windows rules are the strictest, so they apply on every OS.
 function sanitize(name) {
-  let s = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').trim().replace(/[. ]+$/, '').slice(0, 150);
+  let s = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150); // "A || B" -> "A B"
   if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)) s += '_';
   return s;
 }
 
-// "name", then "name (1)", "name (2)" ... until no file with that name exists.
+// "name", then "name (1)", "name (2)" ... until no file with that name exists (no ext: a folder)
+// and no unfinished download's partial files use it (yt-dlp would continue those).
 function unique(dir, base, ext) {
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {}
+  const taken = (n) => fs.existsSync(path.join(dir, ext ? `${n}.${ext}` : n)) || names.some((f) => f.startsWith(`${n}.`) && /\.(part|ytdl)/.test(f));
   let name = base;
-  for (let i = 1; fs.existsSync(path.join(dir, `${name}.${ext}`)); i++) name = `${base} (${i})`;
+  for (let i = 1; taken(name); i++) name = `${base} (${i})`;
   return name;
 }
 

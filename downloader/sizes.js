@@ -3,7 +3,9 @@
 const isVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const h264 = (f) => /^(avc1|h264)/i.test(f.vcodec || '');
-const bytesOf = (f, seconds) => f.filesize || f.filesize_approx || (f.tbr && seconds ? f.tbr * 125 * seconds : 0);
+// TikTok's own H.264 copy ("play") comes with no size or bitrate; the bt= in its link is the bitrate in 1024 bit/s.
+const kbps = (f) => f.tbr || (Number(/[?&]bt=(\d+)/.exec(f.url || '')?.[1]) || 0) * 1.024;
+const bytesOf = (f, seconds) => f.filesize || f.filesize_approx || kbps(f) * 125 * seconds;
 
 function estimateSizes(raw, key, qualities, vertical) {
   const seconds = raw.duration || 0;

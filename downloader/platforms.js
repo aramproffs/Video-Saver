@@ -9,7 +9,6 @@ const youtube = {
   args: ['-S', 'res,fps,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'],
   qualities: youtubeQualities,
   selector: (q, v) => (q.id === 'best' ? formats.best : formats.capped(v.vertical ? 'width' : 'height', q.id)),
-  fileTag: (q, v) => (v.vertical ? '%(width)sp' : '%(height)sp'),
   result(q, actual) {
     if (q.id === 'best') return { quality: actual ? `${actual}p` : 'Best', note: '' };
     const fell = actual > 0 && actual < q.id * 0.9;
@@ -29,7 +28,6 @@ const tiktok = {
     ];
   },
   selector: (q) => (q.id === 'hd' ? formats.best : formats.worst),
-  fileTag: (q) => q.label,
   result: (q, actual) => ({ quality: actual ? `${q.label} (${actual}p)` : q.label, note: '' }),
 };
 

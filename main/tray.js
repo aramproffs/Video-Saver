@@ -1,3 +1,4 @@
+const path = require('path');
 const { app, Tray, Menu, nativeImage, dialog } = require('electron');
 const appWindow = require('./app-window');
 const activity = require('./activity');
@@ -5,7 +6,7 @@ const activity = require('./activity');
 let tray = null;
 
 function tooltip(n) {
-  tray.setToolTip(n ? `Video Saver: ${n} active download${n > 1 ? 's' : ''}` : 'Video Saver: no active downloads');
+  tray.setToolTip(n ? `Media Saver: ${n} active download${n > 1 ? 's' : ''}` : 'Media Saver: no active downloads');
 }
 
 // Quitting mid-download asks first; the download then shows as Interrupted with Resume next time.
@@ -26,10 +27,11 @@ async function quit() {
   app.quit();
 }
 
-// Tray (Windows, Linux) or menu bar (macOS) icon with Show app and Quit. It uses the app's own icon.
+// Tray (Windows, Linux) or menu bar (macOS) icon with Show app and Quit. Read from the bundled
+// build/icon.png, not the exe: Windows serves exe icons from a cache that can stay stale.
 async function create() {
-  const icon = await app.getFileIcon(process.execPath, { size: 'small' });
-  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16 }));
+  const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16, quality: 'best' }));
   tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Show app', click: appWindow.show }, { type: 'separator' }, { label: 'Quit', click: quit }]));
   if (process.platform !== 'darwin') tray.on('click', appWindow.show);
   tooltip(activity.count());

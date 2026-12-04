@@ -2,10 +2,10 @@ import { $, h } from './dom.js';
 
 // Where each kind of error is shown: the box (section) it belongs to and its name in messages.
 const BOXES = {
-  url: ['url-section', 'Video link'],
+  url: ['url-section', 'Link'],
   quality: ['quality', 'Quality'],
   subs: ['subs-section', 'Subtitles'],
-  thumbnail: ['thumb-section', 'Thumbnail'],
+  thumbnail: ['format', 'Format'],
   clip: ['clip-section', 'Clip'],
   speed: ['speed-section', 'Playback speed'],
   filename: ['filename-section', 'File name'],
@@ -24,6 +24,8 @@ function clear(box) {
 export function showFieldError(field, message) {
   const box = BOXES[field] && $(BOXES[field][0]);
   if (!box || box.hidden) return false;
+  const more = box.closest('details');
+  if (more) more.open = true; // speed, subtitles and clip sit inside "More options"
   clear(box);
   box.classList.add('has-error');
   box.append(h('div', { className: 'field-msg box-error', role: 'alert', textContent: message }));

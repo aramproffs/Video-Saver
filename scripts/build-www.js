@@ -14,14 +14,14 @@ const web = path.join(root, 'mobile', 'web');
 // downloader/ for mobile/web/, and main/'s storage pieces for mobile/web/host/.
 const SHIMS = { fs: 'fs', path: 'path', events: 'events', crypto: 'crypto', electron: 'electron', child_process: 'empty' };
 const SWAPS = {
-  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js' },
+  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js', http: 'http.js', ffmpeg: 'ffmpeg.js', 'cookie-store': 'cookie-store.js' },
   main: { settings: 'host/settings.js', thumbs: 'host/thumbs.js', publish: 'host/publish.js' },
 };
 const androidHost = {
   name: 'android-host',
   setup(build) {
     build.onResolve({ filter: /^(fs|path|events|crypto|electron|child_process)$/ }, (a) => ({ path: path.join(web, 'shims', `${SHIMS[a.path]}.js`) }));
-    build.onResolve({ filter: /^\.\/\w+$/ }, (a) => {
+    build.onResolve({ filter: /^\.\/[\w-]+$/ }, (a) => {
       const folder = path.basename(path.dirname(a.importer));
       const swap = path.dirname(a.importer) === path.join(root, folder) && SWAPS[folder]?.[a.path.slice(2)];
       return swap ? { path: path.join(web, swap) } : undefined;
@@ -33,6 +33,10 @@ fs.rmSync(www, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'renderer'), www, { recursive: true });
 // The license and third-party notices travel inside the APK (GPL-3.0).
 for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) fs.copyFileSync(path.join(root, f), path.join(www, f));
+// Sounds, with a list of them (the WebView cannot read a folder).
+const sounds = path.join(www, 'assets', 'sounds');
+fs.cpSync(path.join(root, 'assets', 'sounds'), sounds, { recursive: true });
+fs.writeFileSync(path.join(sounds, 'files.json'), JSON.stringify(fs.readdirSync(sounds).filter((n) => /\.(mp3|wav|ogg|m4a)$/i.test(n))));
 esbuild
   .build({
     entryPoints: [path.join(web, 'android-api.js')],

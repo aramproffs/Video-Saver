@@ -7,10 +7,21 @@ const percent = $('progress-percent');
 const bar = $('bar');
 const fill = $('bar-fill');
 const stats = $('progress-stats');
+const name = $('progress-name');
 const result = $('result');
 const resultText = $('result-text');
+const resultFile = $('result-file');
 const resultNote = $('result-note');
+const resultThumb = $('result-thumb');
 const actions = $('result-actions');
+let onNewLink = () => {};
+
+resultThumb.addEventListener('error', () => (resultThumb.hidden = true));
+
+// onNewLink: the success result's "New link" (clears the link field for the next one).
+export function init(handlers) {
+  ({ onNewLink } = handlers);
+}
 
 const pauseButton = $('pause');
 const cancelButton = $('cancel');
@@ -40,21 +51,34 @@ function setPercent(p) {
   bar.setAttribute('aria-valuenow', String(pct));
 }
 
-function showResult(kind, text, note, buttons) {
+// The result sits under the bottom bar. While the options were scrolled, the progress stayed in view at
+// the bottom; the result is then brought into view, so how it ended is never missed. buttons:
+// [label, onclick, style = 'secondary']. final: it takes the Download button's place (a finished single
+// download the form still shows) until an option is changed. file: the saved file's name, thumb: its picture.
+function showResult(kind, text, note, buttons, { scroll = true, final = false, file = '', thumb = '' } = {}) {
   block.hidden = true;
-  result.className = `result is-${kind}`;
+  result.className = `result is-${kind}${final ? ' is-final' : ''}`;
   resultText.innerHTML = icons[kind === 'success' ? 'check' : 'alert'];
   resultText.append(h('span', { textContent: text }));
+  resultFile.textContent = file;
   resultNote.textContent = note || '';
-  actions.replaceChildren(...buttons.map(([label, onclick]) => h('button', { className: 'btn btn-secondary', type: 'button', textContent: label, onclick })));
+  resultThumb.hidden = !thumb;
+  if (thumb) resultThumb.src = thumb;
+  actions.replaceChildren(...buttons.map(([label, onclick, style = 'secondary']) => h('button', { className: `btn btn-${style}`, type: 'button', textContent: label, onclick })));
   result.hidden = true;
   reveal(result);
+  const r = result.getBoundingClientRect();
+  if (scroll && (r.bottom > innerHeight || r.top < 0)) {
+    result.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
 }
 
-export function start() {
+// title: what is downloading (shown when the form has moved on to another link).
+export function start(title = '') {
   paused = null;
   result.hidden = true;
   stage.textContent = 'Starting';
+  name.textContent = title;
   stats.textContent = '';
   pauseButton.textContent = 'Pause';
   setPercent(0);
@@ -83,24 +107,41 @@ export function showPaused(onResume, onDiscard) {
   reveal(block);
 }
 
-export function done({ file, format, quality, note, clip, size }) {
+// A finished download: what was saved, its file name and picture, Open first. final: see showResult;
+// it also offers "New link".
+export function done({ file, format, quality, note, clip, size }, { thumb = '', final = false } = {}) {
   const what = clip ? 'clip' : 'video';
   const mb = size ? ` (${formatBytes(size)})` : '';
-  showResult('success', format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${mb}.` : `Saved ${quality} ${what}${mb}.`, note, [
+  const text =
+    format === 'image' ? `Saved ${quality && quality !== 'Image' ? quality.toLowerCase() : 'thumbnail'}${mb}.` // story, photo, profile picture, banner
+    : format === 'slideshow' ? `Saved ${quality}${mb}.` // "Saved 9 images"
+    : format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${mb}.`
+    : `Saved ${['Slideshow', 'Story', 'Photo'].includes(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
+  const buttons = [
+    ['Open', () => window.api.openFile(file), final ? 'primary' : 'secondary'],
     ['Show in folder', () => window.api.showFile(file)],
-    ['Open', () => window.api.openFile(file)],
-  ]);
+  ];
+  if (final) buttons.push(['New link', onNewLink, 'ghost']);
+  showResult('success', text, note, buttons, { final, thumb, file: (file || '').split(/[\\/]/).pop() });
 }
 
-// Playlist summary: "Downloaded 10 of 12." plus each skipped item with its reason.
-export function batchDone({ done, total, skipped, cancelled }) {
+// A changed option brings the Download button back in place of a finished download's result.
+export function dismissFinal() {
+  if (!result.hidden && result.classList.contains('is-final')) result.hidden = true;
+}
+
+// Playlist summary: "Downloaded 10 of 12." plus each skipped item with its reason, and the folder
+// they went to (`file`: the last one saved).
+export function batchDone({ done, total, skipped, cancelled, file }) {
   const text = `${cancelled ? 'Download canceled. ' : ''}Downloaded ${done} of ${total}.`;
   const note = skipped.map((s) => `Skipped "${s.title}": ${s.reason}`).join('\n');
-  showResult(done > 0 && !cancelled ? 'success' : 'error', text, note, []);
+  showResult(done > 0 && !cancelled ? 'success' : 'error', text, note, file && done > 0 ? [['Show in folder', () => window.api.showFile(file)]] : []);
 }
 
-export function error(message, retry) {
-  showResult('error', message, '', [['Retry', retry]]);
+// `update`: "Update engine and retry", when an engine update may fix the error. `scroll`: false when
+// the error is already shown (and scrolled to) at its box.
+export function error(message, retry, update, scroll = true) {
+  showResult('error', message, '', update ? [['Update engine and retry', update]] : [['Retry', retry]], { scroll });
 }
 
 export function canceled(retry) {
@@ -110,5 +151,10 @@ export function canceled(retry) {
 export function hide() {
   paused = null;
   block.hidden = true;
+  result.hidden = true;
+}
+
+// Only how the last download ended (another link was loaded); a running download's progress stays.
+export function hideResult() {
   result.hidden = true;
 }

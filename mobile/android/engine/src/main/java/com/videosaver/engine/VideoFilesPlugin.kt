@@ -1,6 +1,7 @@
 package com.videosaver.engine
 
 import android.app.Activity
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -23,17 +24,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.HttpURLConnection
 import java.net.URL
 
 /**
  * Android storage for finished downloads (scoped storage, no legacy permissions):
- * Downloads/Video Saver through MediaStore, or a folder picked with the system picker (SAF).
+ * Downloads/Media Saver through MediaStore, or a folder picked with the system picker (SAF).
  * yt-dlp works in app-specific storage; publish() moves the result out when it is done.
  */
 @CapacitorPlugin(name = "VideoFiles")
 class VideoFilesPlugin : Plugin() {
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val subfolder = "Video Saver"
+    private val subfolder = "Media Saver" // files saved under the old name stay in Downloads/Video Saver
     private val workDir get() = File(context.getExternalFilesDir(null), "downloads").apply { mkdirs() }
     private val thumbDir get() = File(context.filesDir, "thumbs").apply { mkdirs() }
 
@@ -54,7 +56,7 @@ class VideoFilesPlugin : Plugin() {
 
     /**
      * Moves a finished download (and its .jpg/.srt saved next to it) out of the work folder.
-     * folder: a picked SAF folder, or null for Downloads/Video Saver. If the name is taken Android
+     * folder: a picked SAF folder, or null for Downloads/Media Saver. If the name is taken Android
      * adds " (1)". Resolves { uri, name, file, size } for the main file.
      */
     @PluginMethod
@@ -62,6 +64,7 @@ class VideoFilesPlugin : Plugin() {
         val src = File(call.getString("path") ?: throw Exception("path is required"))
         val folder = call.getString("folder")
         if (folder == null && Build.VERSION.SDK_INT < 29) throw Exception("Choose a save folder first.")
+        if (src.isDirectory) return@background publishFolder(src, folder)
         val base = src.nameWithoutExtension
         val sidecars = src.parentFile?.listFiles { f -> f != src && f.name.startsWith("$base.") && f.extension.lowercase() in setOf("jpg", "srt") }.orEmpty()
         val main = store(src, folder)
@@ -69,7 +72,38 @@ class VideoFilesPlugin : Plugin() {
         main
     }
 
-    private fun store(src: File, folder: String?): JSObject {
+    /**
+     * A folder of slideshow images: each image into a subfolder of the same name. Resolves the first
+     * image's uri, every image's uri (uris), the folder's readable path (file) and the total size.
+     */
+    private fun publishFolder(src: File, folder: String?): JSObject {
+        val files = src.listFiles()?.filter { it.isFile }?.sortedBy { it.name }.orEmpty()
+        if (files.isEmpty()) throw Exception("Nothing was downloaded.")
+        // Another post with the same title gets "name (1)" instead of sharing the folder.
+        var name = src.name
+        var n = 1
+        while (folderExists(name, folder)) name = "${src.name} (${n++})"
+        // A picked folder gets a real subfolder; in Downloads, MediaStore makes it from the relative path.
+        val target = folder?.let {
+            val dir = DocumentFile.fromTreeUri(context, Uri.parse(it)) ?: throw Exception("The save folder is no longer available. Choose another folder.")
+            dir.createDirectory(name)?.uri?.toString() ?: throw Exception("Cannot write to the save folder. Choose another folder.")
+        }
+        val size = files.sumOf { it.length() }
+        val saved = files.map { store(it, target, if (target == null) name else null) }
+        src.delete()
+        val path = if (folder != null) "${folderLabel(folder)}/$name" else "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$subfolder/$name"
+        val uris = JSArray().apply { saved.forEach { put(it.getString("uri")) } }
+        return JSObject().put("uri", saved.first().getString("uri")).put("uris", uris).put("name", name).put("file", path).put("size", size)
+    }
+
+    // Whether the save folder (a picked folder, or Downloads/Media Saver) already has this subfolder.
+    private fun folderExists(name: String, folder: String?): Boolean =
+        if (folder != null) DocumentFile.fromTreeUri(context, Uri.parse(folder))?.findFile(name) != null
+        else if (Build.VERSION.SDK_INT < 29) false
+        else context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$subfolder/$name/"), null)?.use { it.count > 0 } ?: false
+
+    // sub: a subfolder of Downloads/Media Saver (slideshow images).
+    private fun store(src: File, folder: String?, sub: String? = null): JSObject {
         val mime = mimeOf(src.name)
         val resolver = context.contentResolver
         val result = if (folder != null) {
@@ -81,17 +115,18 @@ class VideoFilesPlugin : Plugin() {
         } else if (Build.VERSION.SDK_INT < 29) {
             throw Exception("Choose a save folder first.")
         } else {
+            val dir = if (sub != null) "$subfolder/$sub" else subfolder
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, src.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$subfolder")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$dir")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw Exception("Cannot write to Downloads.")
             resolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
             val name = displayName(uri) ?: src.name
-            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$subfolder/$name"
+            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$dir/$name"
             JSObject().put("uri", uri.toString()).put("name", name).put("file", path)
         }
         result.put("size", src.length())
@@ -135,13 +170,35 @@ class VideoFilesPlugin : Plugin() {
         }
     }
 
-    /** Deletes a saved file (the app's own confirm dialog has asked first). */
+    /** Deletes a saved file and its subtitles saved next to it (the app's own confirm dialog has asked first). */
     @PluginMethod
     fun delete(call: PluginCall) = background(call) {
         val uri = Uri.parse(call.getString("uri"))
-        if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) DocumentsContract.deleteDocument(context.contentResolver, uri)
-        else context.contentResolver.delete(uri, null, null)
+        val resolver = context.contentResolver
+        if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) {
+            val name = DocumentFile.fromSingleUri(context, uri)?.name
+            DocumentsContract.deleteDocument(resolver, uri)
+            // Downloads go straight into the picked folder, so its other files are the siblings.
+            if (name != null) DocumentFile.fromTreeUri(context, uri)?.listFiles()?.filter { isSubtitle(it.name, name) }?.forEach { it.delete() }
+        } else if (Build.VERSION.SDK_INT >= 29) {
+            val (name, dir) = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null } ?: (null to null)
+            resolver.delete(uri, null, null)
+            if (name != null && dir != null) {
+                val rows = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                resolver.query(rows, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(dir), null)?.use { c ->
+                    while (c.moveToNext()) if (isSubtitle(c.getString(1), name)) resolver.delete(ContentUris.withAppendedId(rows, c.getLong(0)), null, null)
+                }
+            }
+        } else resolver.delete(uri, null, null)
         null
+    }
+
+    // "<name>.<lang>.srt" (or "<name>.srt") saved with the video "<name>.<ext>"; a saved image has none.
+    private fun isSubtitle(candidate: String?, file: String): Boolean {
+        if (candidate == null || file.endsWith(".jpg", ignoreCase = true) || file.endsWith(".png", ignoreCase = true)) return false
+        val base = Regex.escape(file.substringBeforeLast('.'))
+        return Regex("^$base(\\.[^.]+)?\\.srt$", RegexOption.IGNORE_CASE).matches(candidate)
     }
 
     /** Opens a saved file with the default app for its type (player, gallery...). */
@@ -159,7 +216,7 @@ class VideoFilesPlugin : Plugin() {
         }
     }
 
-    /** Opens the save folder in a file manager (Downloads/Video Saver, or the picked folder). */
+    /** Opens the save folder in a file manager (Downloads/Media Saver, or the picked folder). */
     @PluginMethod
     fun showFolder(call: PluginCall) {
         val folder = call.getString("folder")
@@ -196,6 +253,24 @@ class VideoFilesPlugin : Plugin() {
     // "primary:Movies/Clips" -> "Movies/Clips" (what people see in file managers).
     private fun folderLabel(tree: String): String =
         try { DocumentsContract.getTreeDocumentId(Uri.parse(tree)).substringAfter(':').ifEmpty { "Internal storage" } } catch (e: Exception) { tree }
+
+    /** Saves url to path (a slide, a sound, a channel picture) with the given request headers. Resolves { size }. */
+    @PluginMethod
+    fun download(call: PluginCall) = background(call) {
+        val file = File(call.getString("path") ?: throw Exception("path is required"))
+        val conn = URL(call.getString("url") ?: throw Exception("url is required")).openConnection() as HttpURLConnection
+        conn.connectTimeout = 20000
+        conn.readTimeout = 60000
+        call.getObject("headers")?.let { h -> h.keys().forEach { conn.setRequestProperty(it, h.getString(it)) } }
+        try {
+            if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
+            file.parentFile?.mkdirs()
+            conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+        } finally {
+            conn.disconnect()
+        }
+        JSObject().put("size", file.length())
+    }
 
     /** Copies a thumbnail into app storage for the history list (works offline). Resolves { path }. */
     @PluginMethod
