@@ -71,7 +71,7 @@ function folderError(dir) {
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.accessSync(dir, fs.constants.W_OK);
-    const probe = path.join(dir, `.video-saver-${process.pid}.tmp`);
+    const probe = path.join(dir, `.media-saver-${process.pid}.tmp`);
     fs.writeFileSync(probe, '');
     fs.rmSync(probe);
     return null;
