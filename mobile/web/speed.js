@@ -5,9 +5,9 @@ import { speedArgs, speedProgress } from '../../downloader/speed-args.js';
 
 let seq = 0;
 
-export function applySpeed(file, factor, seconds, onProgress) {
+export function applySpeed(file, factor, seconds, onProgress, stereo) {
   const id = `speed-${Date.now()}-${++seq}`;
-  const { tmp, args } = speedArgs(file, factor);
+  const { tmp, args } = speedArgs(file, factor, stereo);
   let cancelled = false;
 
   const promise = (async () => {

@@ -6,9 +6,11 @@ const { execFile } = require('child_process');
 const exe = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
 const bundled = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..'), 'bin', exe);
 const ytdlp = path.join(app.getPath('userData'), 'bin', exe);
+const cookies = path.join(app.getPath('userData'), 'cookies.txt'); // sign-in cookies (downloader/cookies.js)
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 let ready;
+let updating = null;
 
 // The bundled copy lives in a read-only place, so run a writable copy that `yt-dlp -U` can replace.
 function prepare() {
@@ -17,10 +19,36 @@ function prepare() {
       await fs.promises.mkdir(path.dirname(ytdlp), { recursive: true });
       await fs.promises.copyFile(bundled, ytdlp);
       await fs.promises.chmod(ytdlp, 0o755);
+      // macOS: the copy keeps a downloaded app's quarantine flag, and macOS would refuse to run it.
+      if (process.platform === 'darwin') await new Promise((resolve) => execFile('/usr/bin/xattr', ['-d', 'com.apple.quarantine', ytdlp], resolve));
     }
-    await new Promise((resolve) => execFile(ytdlp, ['-U'], { timeout: 30000, windowsHide: true }, resolve));
   })().catch(() => {});
   return ready;
 }
 
-module.exports = { ytdlp, ffmpeg, prepare };
+// Update to the latest build of a channel ('stable' or 'nightly'; network, up to 60 s): after start-up, so
+// the first link is not held up by it, and again on a channel change or "Update engine and retry".
+// `@latest` also moves from a newer nightly back to stable. Resolves true when yt-dlp is current.
+// Runs started while it is replacing the file wait for it (see `idle`).
+function update(channel = 'stable') {
+  updating ??= prepare()
+    .then(() => new Promise((resolve) => execFile(ytdlp, ['--update-to', `${channel}@latest`], { timeout: 60000, windowsHide: true }, (e) => resolve(!e))))
+    .finally(() => (updating = null));
+  return updating;
+}
+
+const idle = () => updating || Promise.resolve();
+
+// "2026.11.23" (nightlies add the build time), or '' when yt-dlp does not run.
+const version = () =>
+  Promise.all([prepare(), idle()]).then(
+    () => new Promise((resolve) => execFile(ytdlp, ['--version'], { timeout: 20000, windowsHide: true }, (e, out) => resolve(e ? '' : String(out).trim())))
+  );
+
+// Runs yt-dlp outside the download runner (no link involved): { ok, err }.
+const call = (args) =>
+  Promise.all([prepare(), idle()]).then(
+    () => new Promise((resolve) => execFile(ytdlp, args, { timeout: 60000, windowsHide: true }, (e, _out, err) => resolve({ ok: !e, err: String(err) })))
+  );
+
+module.exports = { ytdlp, ffmpeg, cookies, prepare, update, idle, version, call };

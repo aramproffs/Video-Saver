@@ -14,7 +14,7 @@ const write = (list) => settings.save({ history: list.slice(0, LIMIT) });
 function migrate() {
   write(
     all()
-      .filter((h) => h.status !== 'failed')
+      .filter((h) => h && typeof h === 'object' && (h.file == null || typeof h.file === 'string') && h.status !== 'failed') // damaged entries are dropped
       .map((h) => ({ ...h, id: h.id || crypto.randomUUID(), status: ['downloading', 'paused'].includes(h.status) ? 'interrupted' : h.status || 'done' }))
   );
 }
@@ -28,7 +28,9 @@ function list() {
     .sort((a, b) => (b.date || 0) - (a.date || 0))
     .map((h) => {
       const exists = h.status === 'done' && !!h.file && fs.existsSync(h.file);
-      return { ...h, name: h.file ? path.basename(h.file) : h.title || h.url, missing: h.status === 'done' && !exists, size: exists ? fs.statSync(h.file).size : 0 };
+      // A folder of slideshow images keeps the size saved when it finished.
+      const size = !exists ? 0 : h.format === 'slideshow' ? h.size || 0 : fs.statSync(h.file).size;
+      return { ...h, name: h.file ? path.basename(h.file) : h.title || h.url, missing: h.status === 'done' && !exists, size };
     });
 }
 
@@ -51,7 +53,26 @@ function update(id, patch) {
 const patch = (id, changes) => write(all().map((h) => (h.id === id ? { ...h, ...changes } : h)));
 
 const remove = (id) => write(all().filter((h) => h.id !== id));
-const clear = () => write(all().filter((h) => h.status === 'downloading'));
+// Removing one row from the list keeps it (in memory) so "Undo" can put it back.
+let removed = null;
+const removeWithUndo = (id) => {
+  removed = find(id) || null;
+  remove(id);
+};
+const undoRemove = () => {
+  if (removed) write([...all(), removed]);
+  removed = null;
+};
+// Clear keeps what it removed (in memory) so "Undo" can put it back.
+let cleared = [];
+const clear = () => {
+  cleared = all().filter((h) => h.status !== 'downloading');
+  write(all().filter((h) => h.status === 'downloading'));
+};
+const undoClear = () => {
+  write([...all(), ...cleared]);
+  cleared = [];
+};
 const hasFile = (file) => all().some((h) => h.file === file);
 
 // Earlier downloads of these videos in this format whose file still exists: [{ videoId, name, date }].
@@ -63,4 +84,4 @@ function downloaded(videoIds, format) {
     .map((h) => (lock.isLocked() ? { videoId: h.videoId } : { videoId: h.videoId, name: path.basename(h.file), date: h.date }));
 }
 
-module.exports = { migrate, all, list, find, add, update, patch, remove, clear, hasFile, downloaded };
+module.exports = { migrate, all, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, hasFile, downloaded };

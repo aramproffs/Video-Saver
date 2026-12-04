@@ -77,3 +77,9 @@ export function read() {
 }
 
 on.addEventListener('change', sync);
+
+// "?" help next to "Save as": shown on hover and keyboard focus (CSS); a tap toggles it, Esc hides it.
+const help = $('subs-help-btn');
+help.addEventListener('click', () => help.classList.toggle('is-open'));
+help.addEventListener('keydown', (e) => e.key === 'Escape' && help.classList.add('is-closed'));
+help.addEventListener('blur', () => help.classList.remove('is-open', 'is-closed'));

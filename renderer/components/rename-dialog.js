@@ -14,9 +14,10 @@ function showError(text) {
 
 // Renames a history item's file on disk; done(history) gets the updated list. The extension stays.
 export function openRename(item, done) {
-  const dot = item.name.lastIndexOf('.');
+  const folder = item.format === 'slideshow'; // slideshow images: a folder, no extension
+  const dot = folder ? -1 : item.name.lastIndexOf('.');
   input.value = dot > 0 ? item.name.slice(0, dot) : item.name;
-  ext.textContent = dot > 0 ? item.name.slice(dot) : '';
+  ext.textContent = folder ? 'folder' : dot > 0 ? item.name.slice(dot) : '';
   showError('');
   current = { item, done };
   dialog.showModal();

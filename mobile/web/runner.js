@@ -1,7 +1,8 @@
 // Android stand-in for downloader/runner.js: the same run(args, onLine) -> { promise, cancel },
 // but yt-dlp runs through the VideoEngine plugin instead of a child process.
-import { VideoEngine, engineReady } from './engine.js';
+import { VideoEngine, engineInit, engineIdle } from './engine.js';
 import { friendlyError } from '../../downloader/errors.js';
+import cookies from '../../downloader/cookies.js';
 
 // Same defaults as desktop; ffmpeg and the JS runtime (QuickJS) are added by the native library.
 const BASE = ['--no-playlist', '--no-warnings', '--encoding', 'utf-8'];
@@ -13,7 +14,8 @@ export function run(args, onLine) {
   const lines = [];
 
   const promise = (async () => {
-    await engineReady;
+    await engineInit;
+    await engineIdle();
     if (cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
     const sub = onLine
       ? await VideoEngine.addListener('line', (e) => {
@@ -22,14 +24,16 @@ export function run(args, onLine) {
           onLine(e.line);
         })
       : null;
+    const jar = cookies.forRun(); // sign-in cookies ride along when some are saved
     try {
       // stream=true merges stderr into the line events (progress goes to stderr when --print is used).
-      const r = await VideoEngine.run({ id, args: [...BASE, ...args], stream: !!onLine });
+      const r = await VideoEngine.run({ id, args: [...BASE, ...jar.args, ...args], stream: !!onLine });
       if (cancelled || r.cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
       if (r.code !== 0) throw new Error(friendlyError(`${lines.join('\n')}\n${r.out || ''}\n${r.err || ''}`));
       return r.out || '';
     } finally {
       sub?.remove();
+      jar.done();
     }
   })();
 

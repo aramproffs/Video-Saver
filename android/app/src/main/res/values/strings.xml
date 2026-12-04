@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Video Saver</string>
-    <string name="title_activity_main">Video Saver</string>
+    <string name="app_name">Media Saver</string>
+    <string name="title_activity_main">Media Saver</string>
     <string name="package_name">app.videosaver.android</string>
     <string name="custom_url_scheme">app.videosaver.android</string>
 </resources>

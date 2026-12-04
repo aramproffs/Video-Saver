@@ -1,11 +1,10 @@
 :root {
-  color-scheme: light;
-
   --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Helvetica Neue", Arial, sans-serif;
-  --text-xs: 12px;
+  /* Four sizes: hints and labels, body, section headings and inputs, titles. */
   --text-sm: 13px;
   --text-md: 14px;
   --text-lg: 16px;
+  --text-xl: 20px;
 
   --space-half: 4px;
   --space-1: 8px;
@@ -13,51 +12,202 @@
   --space-3: 24px;
   --space-4: 32px;
 
-  --radius: 8px;
   --radius-inner: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
   --control: 44px;
+  --panel-pad: var(--space-3); /* inside the two panels (new download, Recent downloads) */
 
   --dur: 160ms;
+  --dur-theme: 150ms;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* Light: neutrals tinted toward the accent hue (220). */
-  --bg: oklch(0.985 0.003 220);
-  --surface: oklch(0.997 0.002 220);
-  --fill: oklch(0.95 0.006 220);
-  --fill-hover: oklch(0.91 0.008 220);
-  --border: oklch(0.88 0.008 220);
-  --border-strong: oklch(0.62 0.012 220);
-  --text: oklch(0.23 0.012 220);
-  --text-muted: oklch(0.47 0.012 220);
+  /* Stacking, lowest first. Popovers and dialogs (Settings, menus) use the top layer instead. */
+  --z-raised: 1; /* above its neighbors inside one component */
+  --z-sticky: 1; /* sticky Download / progress, the Settings title bar */
+  --z-bars: 2;   /* Android status and navigation bar strips */
+  --z-sheet: 3;  /* Android Settings sheet, above the bar strips */
+  --z-tip: 3;    /* "?" help tips */
+  --z-toast: 4;
 
-  --accent: oklch(0.52 0.1 218);
-  --accent-hover: oklch(0.47 0.1 218);
-  --accent-active: oklch(0.43 0.09 218);
-  --on-accent: oklch(0.985 0.004 218);
-  --focus: oklch(0.55 0.12 218);
-
-  --error: oklch(0.52 0.17 27);
-  --success: oklch(0.5 0.11 160);
+  /* Text on a dark scrim over pictures (slide numbers): the same in every theme. */
+  --scrim: oklch(0.18 0.012 245 / 0.62);
+  --on-scrim: oklch(0.985 0.003 245);
 }
 
-/* Dark: chosen in Settings, set on <html data-theme="dark"> before first paint. */
-:root[data-theme="dark"] {
+/* Themes. Set on <html data-theme> before first paint; also usable on any element
+   (the theme picker's mini previews). Color tokens only, all OKLCH, no pure black or white. */
+
+/* Light (default): a light grey canvas with near-white panels on it (depth by layering, not by outlines),
+   a calm petrol accent, soft tinted shadows for what floats (Settings, menus, dialogs). */
+:root, [data-theme="light"] {
+  color-scheme: light;
+
+  --bg: oklch(0.952 0.006 235);
+  --surface: oklch(0.995 0.002 235);
+  --raised: oklch(0.997 0.0015 235);
+  --input-bg: oklch(0.995 0.002 235);
+  --fill: oklch(0.948 0.007 235);
+  --fill-hover: oklch(0.918 0.009 235);
+  --overlay: oklch(0.22 0.02 245 / 0.4);
+
+  --border-subtle: oklch(0.915 0.007 235);
+  --border: oklch(0.87 0.009 235);
+  --border-strong: oklch(0.6 0.014 240);
+  --divider: oklch(0.925 0.006 235); /* lines between groups on raised surfaces (Settings) */
+  /* Secondary buttons on raised surfaces (Settings, dialogs): level with the surface, never sunk below it. */
+  --control-on-raised: var(--surface);
+  --control-on-raised-hover: var(--fill);
+  --control-on-raised-active: var(--fill-hover);
+  --track-on-raised: var(--fill); /* segmented control tracks on raised surfaces */
+
+  --text: oklch(0.21 0.014 245);
+  --text-secondary: oklch(0.37 0.014 245);
+  --text-muted: oklch(0.47 0.013 245);
+  --text-disabled: oklch(0.64 0.01 245);
+  --on-accent: oklch(0.99 0.004 230);
+
+  --accent: oklch(0.5 0.11 232);
+  --accent-hover: oklch(0.45 0.105 232);
+  --accent-active: oklch(0.41 0.095 232);
+  --accent-subtle: oklch(0.95 0.025 230);
+
+  --success: oklch(0.49 0.11 155);
+  --success-subtle: oklch(0.955 0.03 155);
+  --warning: oklch(0.5 0.1 65);
+  --warning-subtle: oklch(0.96 0.035 85);
+  --danger: oklch(0.51 0.17 27);
+  --danger-subtle: oklch(0.955 0.025 25);
+  --info: oklch(0.5 0.12 255);
+  --info-subtle: oklch(0.955 0.022 255);
+  /* Danger buttons: a red fill with light text (dark themes keep their light red for text only). */
+  --danger-fill: oklch(0.51 0.17 27);
+  --danger-fill-hover: oklch(0.46 0.16 27);
+  --danger-fill-active: oklch(0.42 0.15 27);
+  --on-danger: oklch(0.99 0.004 25);
+
+  --focus: oklch(0.55 0.14 235);
+  --selection: oklch(0.88 0.06 230);
+  --thumb-edge: oklch(0.2 0.02 245 / 0.1);
+  --scrollbar: oklch(0.63 0.01 235);
+  --scrollbar-hover: oklch(0.53 0.012 235);
+  --skeleton: oklch(0.93 0.008 235);
+
+  --shadow-sm: 0 1px 2px oklch(0.2 0.02 245 / 0.07), 0 1px 1px oklch(0.2 0.02 245 / 0.04);
+  --shadow-md: 0 6px 16px -4px oklch(0.2 0.02 245 / 0.14), 0 2px 4px -1px oklch(0.2 0.02 245 / 0.06);
+  --shadow-lg: 0 20px 48px -12px oklch(0.2 0.02 245 / 0.26), 0 6px 14px -4px oklch(0.2 0.02 245 / 0.1);
+}
+
+/* Dark: off-black, elevation by lighter surfaces, calmer accent, off-white text. */
+[data-theme="dark"] {
   color-scheme: dark;
-  --bg: oklch(0.2 0.008 220);
-  --surface: oklch(0.235 0.01 220);
-  --fill: oklch(0.265 0.01 220);
-  --fill-hover: oklch(0.31 0.012 220);
-  --border: oklch(0.32 0.01 220);
-  --border-strong: oklch(0.52 0.012 220);
-  --text: oklch(0.93 0.006 220);
-  --text-muted: oklch(0.72 0.01 220);
 
-  --accent: oklch(0.7 0.085 214);
-  --accent-hover: oklch(0.75 0.085 214);
-  --accent-active: oklch(0.66 0.08 214);
-  --on-accent: oklch(0.18 0.012 220);
-  --focus: oklch(0.76 0.11 212);
+  --bg: oklch(0.19 0.006 245);
+  --surface: oklch(0.22 0.007 245);
+  --raised: oklch(0.26 0.008 245);
+  --input-bg: oklch(0.21 0.007 245);
+  --fill: oklch(0.27 0.008 245);
+  --fill-hover: oklch(0.315 0.009 245);
+  --overlay: oklch(0.08 0.01 245 / 0.6);
 
-  --error: oklch(0.74 0.14 27);
-  --success: oklch(0.76 0.12 160);
+  --border-subtle: oklch(0.265 0.007 245);
+  --border: oklch(0.325 0.008 245);
+  --border-strong: oklch(0.54 0.012 245);
+  --divider: oklch(0.32 0.008 245);
+  --control-on-raised: var(--fill);
+  --control-on-raised-hover: var(--fill-hover);
+  --control-on-raised-active: oklch(0.35 0.01 245);
+  --track-on-raised: var(--bg);
+
+  --text: oklch(0.93 0.005 245);
+  --text-secondary: oklch(0.81 0.008 245);
+  --text-muted: oklch(0.71 0.01 245);
+  --text-disabled: oklch(0.5 0.01 245);
+  --on-accent: oklch(0.17 0.012 240);
+
+  --accent: oklch(0.72 0.085 228);
+  --accent-hover: oklch(0.77 0.08 228);
+  --accent-active: oklch(0.68 0.08 228);
+  --accent-subtle: oklch(0.29 0.035 230);
+
+  --success: oklch(0.75 0.11 155);
+  --success-subtle: oklch(0.26 0.035 155);
+  --warning: oklch(0.8 0.1 80);
+  --warning-subtle: oklch(0.27 0.035 75);
+  --danger: oklch(0.72 0.13 25);
+  --danger-subtle: oklch(0.26 0.045 25);
+  --info: oklch(0.75 0.09 255);
+  --info-subtle: oklch(0.26 0.035 255);
+  --danger-fill: oklch(0.55 0.18 25);
+  --danger-fill-hover: oklch(0.5 0.17 25);
+  --danger-fill-active: oklch(0.46 0.16 25);
+  --on-danger: oklch(0.985 0.005 25);
+
+  --focus: oklch(0.76 0.1 228);
+  --selection: oklch(0.38 0.06 230);
+  --thumb-edge: oklch(0.95 0.005 245 / 0.1);
+  --scrollbar: oklch(0.52 0.01 245);
+  --scrollbar-hover: oklch(0.62 0.012 245);
+  --skeleton: oklch(0.265 0.008 245);
+
+  --shadow-sm: 0 1px 2px oklch(0.05 0.01 245 / 0.3);
+  --shadow-md: 0 6px 16px -4px oklch(0.05 0.01 245 / 0.45);
+  --shadow-lg: 0 18px 44px -10px oklch(0.05 0.01 245 / 0.6);
+}
+
+/* Dark blue: deep navy, blue-tinted surfaces and borders, cool text, sky-blue accent. */
+[data-theme="dark-blue"] {
+  color-scheme: dark;
+
+  --bg: oklch(0.2 0.035 258);
+  --surface: oklch(0.235 0.038 258);
+  --raised: oklch(0.275 0.04 258);
+  --input-bg: oklch(0.225 0.037 258);
+  --fill: oklch(0.29 0.04 258);
+  --fill-hover: oklch(0.335 0.042 258);
+  --overlay: oklch(0.1 0.03 260 / 0.6);
+
+  --border-subtle: oklch(0.285 0.032 256);
+  --border: oklch(0.34 0.034 255);
+  --border-strong: oklch(0.57 0.035 250);
+  --divider: oklch(0.34 0.034 255);
+  --control-on-raised: var(--fill);
+  --control-on-raised-hover: var(--fill-hover);
+  --control-on-raised-active: oklch(0.37 0.044 258);
+  --track-on-raised: var(--bg);
+
+  --text: oklch(0.94 0.012 240);
+  --text-secondary: oklch(0.83 0.02 245);
+  --text-muted: oklch(0.74 0.025 248);
+  --text-disabled: oklch(0.53 0.03 252);
+  --on-accent: oklch(0.2 0.035 258);
+
+  --accent: oklch(0.79 0.12 222);
+  --accent-hover: oklch(0.84 0.11 222);
+  --accent-active: oklch(0.74 0.12 222);
+  --accent-subtle: oklch(0.33 0.06 232);
+
+  --success: oklch(0.78 0.12 160);
+  --success-subtle: oklch(0.3 0.045 170);
+  --warning: oklch(0.84 0.11 82);
+  --warning-subtle: oklch(0.31 0.04 75);
+  --danger: oklch(0.75 0.13 22);
+  --danger-subtle: oklch(0.3 0.05 15);
+  --info: oklch(0.8 0.09 245);
+  --info-subtle: oklch(0.31 0.05 250);
+  --danger-fill: oklch(0.55 0.18 22);
+  --danger-fill-hover: oklch(0.5 0.17 22);
+  --danger-fill-active: oklch(0.46 0.16 22);
+  --on-danger: oklch(0.985 0.005 22);
+
+  --focus: oklch(0.82 0.12 215);
+  --selection: oklch(0.42 0.08 235);
+  --thumb-edge: oklch(0.9 0.03 240 / 0.12);
+  --scrollbar: oklch(0.55 0.04 252);
+  --scrollbar-hover: oklch(0.64 0.045 250);
+  --skeleton: oklch(0.29 0.04 258);
+
+  --shadow-sm: 0 1px 2px oklch(0.08 0.03 260 / 0.35);
+  --shadow-md: 0 6px 16px -4px oklch(0.08 0.03 260 / 0.5);
+  --shadow-lg: 0 18px 44px -10px oklch(0.08 0.03 260 / 0.65);
 }

@@ -1,6 +1,7 @@
 const { spawn, execFile } = require('child_process');
 const bin = require('./binaries');
 const { friendlyError } = require('./errors');
+const cookies = require('./cookies');
 
 const posix = process.platform !== 'win32';
 
@@ -34,11 +35,12 @@ function run(args, onLine) {
   let child;
   let cancelled = false;
 
-  const promise = bin.prepare().then(
+  const promise = Promise.all([bin.prepare(), bin.idle()]).then(
     () =>
       new Promise((resolve, reject) => {
         if (cancelled) return reject(cancelError());
-        child = spawn(bin.ytdlp, [...baseArgs(), ...args], {
+        const jar = cookies.forRun(); // sign-in cookies ride along when some are saved
+        child = spawn(bin.ytdlp, [...baseArgs(), ...jar.args, ...args], {
           windowsHide: true,
           detached: posix,
           env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -51,8 +53,9 @@ function run(args, onLine) {
         if (onLine) [child.stdout, child.stderr].forEach((s) => streamLines(s, onLine));
         else child.stdout.on('data', (d) => (out += d));
         child.stderr.on('data', (d) => (err += d));
-        child.on('error', (e) => reject(new Error(e.code === 'ENOENT' ? 'yt-dlp is missing. Reinstall the app.' : e.message)));
+        child.on('error', (e) => (jar.done(), reject(new Error(e.code === 'ENOENT' ? 'yt-dlp is missing. Reinstall the app.' : e.message))));
         child.on('close', (code) => {
+          jar.done();
           if (cancelled) reject(cancelError());
           else if (code === 0) resolve(out);
           else reject(new Error(friendlyError(err)));

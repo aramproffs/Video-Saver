@@ -17,6 +17,7 @@ async function run(items, opts, send, from = {}) {
   if (blocked) return blocked;
   batch = { cancelled: false, wake: null };
   let done = from.done || 0;
+  let file = null; // the last one saved, for "Show in folder"
   const skipped = [...(from.skipped || [])];
   queue.save({ items, opts, dir, index: from.index || 0, entryId: from.entryId || null, done, skipped });
   try {
@@ -47,6 +48,7 @@ async function run(items, opts, send, from = {}) {
       if (r.cancelled) break;
       if (r.ok) {
         done++;
+        file = r.result?.file || file;
         send({ batch: tag('done') });
       } else {
         store.remove(entry.id);
@@ -55,7 +57,7 @@ async function run(items, opts, send, from = {}) {
       }
       queue.update({ index: i + 1, entryId: null, done, skipped });
     }
-    return { ok: true, batch: true, cancelled: batch.cancelled, done, total: items.length, skipped, history: store.list() };
+    return { ok: true, batch: true, cancelled: batch.cancelled, done, total: items.length, skipped, file, history: store.list() };
   } finally {
     // Reached only while the app is running: finished or canceled. A crash or quit keeps the queue.
     queue.clear();

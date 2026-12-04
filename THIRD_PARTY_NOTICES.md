@@ -1,6 +1,6 @@
 # Third-party software
 
-Video Saver is free software under the GNU General Public License v3 (see `LICENSE`). Its source
+Media Saver is free software under the GNU General Public License v3 (see `LICENSE`). Its source
 code is at https://github.com/aramproffs/Video-Saver. It includes the programs and libraries below,
 each under its own license.
 
@@ -8,15 +8,17 @@ each under its own license.
 
 | Part | License | Source |
 | --- | --- | --- |
-| yt-dlp (downloads videos; updates itself on launch) | The Unlicense; its Windows build bundles Python (PSF License) and other libraries listed in yt-dlp's `THIRD_PARTY_LICENSES.txt` | https://github.com/yt-dlp/yt-dlp |
+| yt-dlp (downloads videos; updates itself on launch) | The Unlicense; its Windows and Mac builds bundle Python (PSF License) and other libraries listed in yt-dlp's `THIRD_PARTY_LICENSES.txt` | https://github.com/yt-dlp/yt-dlp |
 | FFmpeg (merges and converts files, playback speed) | GNU GPL v3 (builds with libx264 and other GPL parts) | https://github.com/FFmpeg/FFmpeg |
+| Tabler Icons (icon shapes in the interface) | MIT | https://github.com/tabler/tabler-icons |
 
-## Desktop app (Windows)
+## Desktop app (Windows and Mac)
 
 | Part | License | Source |
 | --- | --- | --- |
-| Electron (includes Chromium and Node.js; their notices ship as `LICENSES.chromium.html` and `LICENSE.electron.txt` next to the app) | MIT, plus Chromium's licenses | https://github.com/electron/electron |
-| FFmpeg 6.1.1 "essentials" build by gyan.dev, through ffmpeg-static | GNU GPL v3 | Exact source: https://github.com/FFmpeg/FFmpeg/commit/e38092ef93 ; build: https://www.gyan.dev/ffmpeg/builds/ ; package: https://github.com/eugeneware/ffmpeg-static |
+| Electron (includes Chromium and Node.js; their notices ship as `LICENSES.chromium.html` and `LICENSE.electron.txt` next to the app, on Mac inside it) | MIT, plus Chromium's licenses | https://github.com/electron/electron |
+| FFmpeg 6.1.1 "essentials" build by gyan.dev, through ffmpeg-static (Windows) | GNU GPL v3 | Exact source: https://github.com/FFmpeg/FFmpeg/commit/e38092ef93 ; build: https://www.gyan.dev/ffmpeg/builds/ ; package: https://github.com/eugeneware/ffmpeg-static |
+| FFmpeg builds by evermeet.cx (Intel) and osxexperts.net (Apple silicon), through ffmpeg-static (Mac) | GNU GPL v3 | Source: https://github.com/FFmpeg/FFmpeg ; builds: https://evermeet.cx/ffmpeg/ , https://osxexperts.net/ ; package: https://github.com/eugeneware/ffmpeg-static |
 | electron-updater | MIT | https://github.com/electron-userland/electron-builder |
 
 ## Android app

@@ -1,8 +1,8 @@
 {
   "name": "video-saver",
-  "productName": "Video Saver",
+  "productName": "Media Saver",
   "version": "0.2.1",
-  "description": "Download YouTube and TikTok videos",
+  "description": "Download YouTube and TikTok videos, photos and sounds",
   "license": "GPL-3.0-or-later",
   "main": "main/main.js",
   "scripts": {
@@ -31,17 +31,28 @@
   },
   "build": {
     "appId": "app.videosaver.desktop",
-    "productName": "Video Saver",
+    "productName": "Media Saver",
     "files": [
       "main/**",
       "downloader/**",
       "renderer/**",
+      "build/icon.png",
       "package.json"
     ],
     "extraResources": [
       {
         "from": "bin",
         "to": "bin"
+      },
+      {
+        "from": "assets/sounds",
+        "to": "sounds",
+        "filter": [
+          "*.mp3",
+          "*.wav",
+          "*.ogg",
+          "*.m4a"
+        ]
       },
       "LICENSE",
       "THIRD_PARTY_NOTICES.md"
@@ -60,11 +71,16 @@
       "target": "nsis"
     },
     "nsis": {
-      "artifactName": "Video-Saver-Setup-${version}.${ext}"
+      "artifactName": "Media-Saver-Setup-${version}.${ext}"
     },
     "mac": {
       "target": "dmg",
-      "category": "public.app-category.utilities"
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "Media-Saver-${version}-${arch}.${ext}"
     },
     "linux": {
       "target": "AppImage",

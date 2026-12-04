@@ -1,7 +1,7 @@
 const { net } = require('electron');
 const fs = require('fs');
 const path = require('path');
-const { fieldOf } = require('../downloader/errors');
+const { fieldOf, needsUpdate } = require('../downloader/errors');
 const downloader = require('../downloader');
 const { withRetry } = require('../downloader/retry');
 const store = require('./history-store');
@@ -26,7 +26,9 @@ async function run(entry, send) {
     const hold = {};
     const promise = (downloader.infoOf(entry.url) ? Promise.resolve() : downloader.fetchInfo(entry.url, hold)).then(() => {
       if (stopped) throw new Error('Stopped');
-      j = downloader.download(entry.url, entry.opts, entry.dir, send);
+      // A resumed download keeps its first file name (entries from older versions had "[id]" markers).
+      const base = marker && marker !== `[${entry.videoId}]` ? marker : undefined;
+      j = downloader.download(entry.url, base ? { ...entry.opts, base } : entry.opts, entry.dir, send);
       if (!marker) store.update(entry.id, { marker: (marker = j.marker) });
       return j.promise;
     });
@@ -38,12 +40,14 @@ async function run(entry, send) {
     const result = await job.promise;
     await publish(result); // Android: moves the file to Downloads and sets result.uri
     result.size = result.size || fs.statSync(result.file).size;
-    const { file, uri, format, quality, title, platform } = result;
+    const { file, uri, uris, format, quality, title, platform } = result; // uris: each slide (Android)
     // "Save downloads to history" off: the entry only lived for pause and crash recovery.
     if (!prefs.get().saveHistory) store.remove(entry.id);
     else {
-      const thumb = await thumbs.save(entry.id, downloader.infoOf(entry.url)?.thumbnail);
-      store.update(entry.id, { status: 'done', file, uri, format, quality, title, platform, thumb, date: Date.now() });
+      const info = downloader.infoOf(entry.url);
+      // A channel's banner or profile picture shows that image, not the channel's picture.
+      const thumb = await thumbs.save(entry.id, info?.images?.[entry.opts?.channelImage] || info?.thumbnail);
+      store.update(entry.id, { status: 'done', file, uri, uris, format, quality, title, platform, thumb, size: result.size, date: Date.now() });
     }
     return { ok: true, result, history: store.list() };
   } catch (e) {
@@ -55,7 +59,7 @@ async function run(entry, send) {
       if (marker) downloader.cleanup(entry.dir, marker);
       store.remove(entry.id);
     } else store.update(entry.id, { status: 'failed' });
-    return { ok: false, error: e.message, field: fieldOf(e.message), cancelled: !!e.cancelled, id: entry.id, title: entry.title, history: store.list() };
+    return { ok: false, error: e.message, field: fieldOf(e.message), update: needsUpdate(e.message), cancelled: !!e.cancelled, id: entry.id, title: entry.title, history: store.list() };
   } finally {
     job = null;
     activity.change(-1);
@@ -98,7 +102,8 @@ function redownload(id, send) {
 
 function resume(id, send) {
   const entry = store.find(id);
-  return entry ? run(entry, send) : { ok: false, error: 'This download is no longer in the list.' };
+  // A finished entry is not resumable; running it again would drop it from history on cancel.
+  return entry && entry.status !== 'done' ? run(entry, send) : { ok: false, error: 'This download is no longer in the list.' };
 }
 
 // Drops a paused or interrupted download and its .part files.

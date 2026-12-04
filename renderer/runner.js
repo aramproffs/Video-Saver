@@ -1,0 +1,79 @@
+import * as progress from './components/progress.js';
+import * as queue from './components/queue.js';
+import * as history from './components/history.js';
+import { play } from './lib/sound.js';
+import { showFieldError, clearFieldErrors, boxName } from './lib/field-errors.js';
+
+// Runs downloads one at a time: the one started now, then those waiting in the queue ("Up next").
+// A job is { key, title, thumb, detail, run() }: run() starts it and resolves with how it ended; key is
+// the link and options, so the form can tell whether it shows the running job. batch: { ids } for a list.
+let running = null; // the job running, or paused (the queue waits for it)
+let app = {}; // { prefs, shownKey(), onStart(job), onSettled(), onUpdate(retry) } from app.js
+
+export const current = () => running;
+
+export function init(handlers) {
+  app = handlers;
+  queue.init({ onRetry: next });
+}
+
+// Starts the job now, or adds it to the queue while another one runs or is paused.
+export function submit(job) {
+  if (running) queue.add(job);
+  else run(job);
+  app.onSettled();
+}
+
+function next() {
+  const job = !running && queue.next();
+  if (job) run(job);
+}
+
+async function run(job) {
+  running = job;
+  app.onSettled();
+  if (app.shownKey() === job.key) clearFieldErrors();
+  app.onStart(job);
+  progress.start(job.title);
+  const pending = job.run();
+  // Main marks the entry as running before it answers this, so its Resume/Remove row disappears.
+  window.api.getSettings().then((s) => history.render(s.history));
+  const r = await pending;
+  if (r.history) history.render(r.history);
+  if (app.prefs.sound && r.ok && !r.paused && !r.cancelled && (!r.batch || r.done > 0)) play('done', app.prefs); // no sound for failures
+  if (r.paused) {
+    progress.showPaused(() => run({ ...job, run: () => window.api.resume(r.id) }), () => discard(r.id));
+    return app.onSettled();
+  }
+  running = null;
+  // With more waiting, the next one starts at once: a failure stays listed under Up next instead.
+  const more = queue.count() > 0;
+  const again = () => submit(r.id ? { ...job, run: () => window.api.resume(r.id) } : job);
+  if (r.batch) {
+    if (!more) progress.batchDone(r);
+    else if (r.cancelled || !r.done) queue.fail(job, r.skipped?.[0]?.reason || 'None of the videos were downloaded.');
+  } else if (r.ok) {
+    if (!more) progress.done(r.result, { thumb: job.thumb, final: app.shownKey() === job.key });
+  } else if (r.cancelled) {
+    if (!more) progress.canceled(() => submit(job));
+  } else if (more) {
+    queue.fail(job, r.error);
+  } else {
+    // The message goes to the box it belongs to (link, quality, folder...) when the form shows this
+    // download; the result points there.
+    const update = r.update && (() => app.onUpdate(again));
+    if (app.shownKey() === job.key && showFieldError(r.field, r.error)) progress.error(`Download failed. The problem is shown at ${boxName(r.field)}.`, again, update, false);
+    else progress.error(r.error, again, update);
+  }
+  app.onSettled();
+  next();
+}
+
+// Drops the paused download (and its .part files); the queue goes on.
+async function discard(id) {
+  running = null;
+  progress.hide();
+  history.render(await window.api.discard(id));
+  app.onSettled();
+  next();
+}

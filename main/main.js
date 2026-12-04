@@ -1,16 +1,57 @@
-const { app, BrowserWindow } = require('electron');
+const { app, BrowserWindow, nativeTheme } = require('electron');
+const fs = require('fs');
 const path = require('path');
+
+// Renamed from Video Saver: its data folder (settings, history, engine) moves to the new name once,
+// before anything reads it. If it cannot be moved, the old folder stays in use.
+const legacy = path.join(app.getPath('appData'), 'Video Saver');
+if (!fs.existsSync(path.join(app.getPath('userData'), 'settings.json')) && fs.existsSync(path.join(legacy, 'settings.json'))) {
+  try {
+    // Electron may already have made the new folder (empty), and Windows will not rename onto it.
+    // rmdirSync only removes an empty folder; one with files throws and the old folder stays in use.
+    if (fs.existsSync(app.getPath('userData'))) fs.rmdirSync(app.getPath('userData'));
+    fs.renameSync(legacy, app.getPath('userData'));
+  } catch {
+    app.setPath('userData', legacy);
+  }
+}
+
 const settings = require('./settings');
 const store = require('./history-store');
 const thumbs = require('./thumbs');
 store.migrate();
-thumbs.prune(store.all());
 const binaries = require('../downloader/binaries');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
 const tray = require('./tray');
 const windowState = require('./window-state');
 require('./ipc');
+
+// Window color before the page paints: each theme's --bg (tokens.css) as hex.
+function windowColor() {
+  const t = settings.get().theme;
+  const theme = t === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : t;
+  return { dark: '#121416', 'dark-blue': '#0c1626' }[theme] || '#f3f6f8';
+}
+
+// Not needed for the first screen, so it runs once the window is up. Each task runs on its own:
+// one that fails never stops the others or the app.
+let started = false;
+function afterFirstScreen() {
+  const tasks = [
+    () => tray.create(),
+    () => thumbs.prune(store.all()),
+    () => require('./updater').start(),
+    () => setTimeout(() => binaries.update(prefs.get().engineChannel), 10000), // later still, so it does not compete with the first link fetch
+  ];
+  for (const task of tasks) {
+    try {
+      task();
+    } catch (e) {
+      console.error(e);
+    }
+  }
+}
 
 function createWindow() {
   const state = windowState.load();
@@ -21,22 +62,29 @@ function createWindow() {
     height: state.height,
     minWidth: 480,
     minHeight: 560,
-    title: 'Video Saver',
+    title: 'Media Saver',
     show: false,
     autoHideMenuBar: true,
-    backgroundColor: settings.get().theme === 'dark' ? '#1c2023' : '#f8fafb',    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
+    backgroundColor: windowColor(),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true },
   });
   appWindow.set(win);
   if (state.maximized) win.maximize();
   windowState.track(win);
   win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  win.once('ready-to-show', () => win.show());
-  // "Minimize to tray": minimizing or closing hides the window and downloads keep running.
-  // macOS keeps its standard behavior (the app stays running in the menu bar when the window closes).
-  const toTray = () => process.platform !== 'darwin' && prefs.get().minimizeToTray && !appWindow.quitting();
-  win.on('minimize', () => toTray() && win.hide());
+  win.once('ready-to-show', () => {
+    win.show();
+    if (!started) setTimeout(afterFirstScreen, 0);
+    started = true;
+  });
+  // "Keep running in the tray" (pref minimizeToTray): minimizing or closing hides the window and downloads keep running.
+  // macOS always keeps running when the window closes (hidden, so the queue and progress stay; the Dock icon shows it,
+  // Cmd+Q quits) and minimizes to the Dock as usual, so the switch is not shown there.
+  const mac = process.platform === 'darwin';
+  const keepRunning = () => (mac || prefs.get().minimizeToTray) && !appWindow.quitting();
+  win.on('minimize', () => !mac && keepRunning() && win.hide());
   win.on('close', (e) => {
-    if (!toTray()) return;
+    if (!keepRunning()) return;
     e.preventDefault();
     win.hide();
   });
@@ -50,12 +98,15 @@ if (app.isPackaged) app.setAppUserModelId('app.videosaver.desktop');
 
 app.whenReady().then(() => {
   thumbs.register();
+  require('./sound').register();
+  binaries.prepare(); // copy yt-dlp if needed (first run only)
   createWindow();
-  tray.create();
-  binaries.prepare();
-  require('./updater').start();
-  app.on('activate', () => BrowserWindow.getAllWindows().length || createWindow());
+  // macOS Dock icon: shows the hidden window (once it has first painted).
+  app.on('activate', () => (BrowserWindow.getAllWindows().length ? started && appWindow.show() : createWindow()));
 });
+
+// Cmd+Q, the Dock's Quit or a shutdown: the window's close must not turn into a hide.
+app.on('before-quit', appWindow.allowQuit);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

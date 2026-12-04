@@ -14,6 +14,12 @@ function since() {
 
 // True when any search text or filter is set (so an empty result means "No matches").
 export const active = () => !!(search.value.trim() || format.value || date.value);
+export const query = () => search.value.trim();
+
+// Clears the search text and both filters.
+export function reset() {
+  search.value = format.value = date.value = '';
+}
 
 // Matches file name and video title, then format and date.
 export function filter(items) {

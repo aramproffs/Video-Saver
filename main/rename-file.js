@@ -6,7 +6,7 @@ const { sanitize } = require('../downloader/filename');
 // name: the thumbnail (<name>.jpg) and subtitles (<name>.<lang>.srt). Returns the new path.
 function renameDownload(file, wanted) {
   const dir = path.dirname(file);
-  const ext = path.extname(file);
+  const ext = fs.statSync(file).isDirectory() ? '' : path.extname(file); // a folder of slideshow images
   const oldBase = path.basename(file, ext);
   const newBase = sanitize(wanted);
   if (!newBase) throw new Error('Enter a file name.');
@@ -29,4 +29,16 @@ function renameDownload(file, wanted) {
   return target;
 }
 
-module.exports = { renameDownload };
+// Subtitles saved next to a video: <name>.<lang>.srt (or <name>.srt). Deleted with it from the history.
+function subtitlesOf(file) {
+  const dir = path.dirname(file);
+  const base = path.basename(file, path.extname(file));
+  if (/\.(jpg|png)$/i.test(file)) return []; // a saved image has no subtitles
+  try {
+    return fs.readdirSync(dir).filter((n) => n.startsWith(`${base}.`) && /^(\.[^.]+)?\.srt$/i.test(n.slice(base.length))).map((n) => path.join(dir, n));
+  } catch {
+    return [];
+  }
+}
+
+module.exports = { renameDownload, subtitlesOf };

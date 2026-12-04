@@ -16,17 +16,25 @@ function showError(text) {
   end.setAttribute('aria-invalid', String(!!text));
 }
 
-// { clip: null } when off, { clip: { start, end } } in seconds, or { error } (also shown below the fields).
+// Start and end in seconds (null when unreadable). An empty field is the start or the end of the video,
+// as its placeholder shows (the end only when the video's length is known).
+export function range() {
+  const s = start.value.trim() ? parseTime(start.value) : 0;
+  const e = end.value.trim() ? parseTime(end.value) : duration || null;
+  return { start: s, end: e };
+}
+
+// { clip: null } when off or the whole video, { clip: { start, end } } in seconds, or { error } (also shown below the fields).
 export function read() {
   if (!on.checked) return { clip: null };
-  const s = parseTime(start.value);
-  const e = parseTime(end.value);
+  const { start: s, end: e } = range();
   let error = '';
   if (s == null || e == null) error = 'Use mm:ss or hh:mm:ss, for example 1:05.';
   else if (s >= e) error = 'Start must be before end.';
   else if (duration && e > duration) error = `End must be within the video (${formatDuration(duration)}).`;
   showError(error);
-  return error ? { error } : { clip: { start: s, end: e } };
+  if (error) return { error };
+  return { clip: s === 0 && e === duration ? null : { start: s, end: e } }; // the whole video needs no cutting
 }
 
 // Shown only once a single video's info is loaded.
@@ -36,6 +44,7 @@ export function reset(seconds) {
   on.checked = false;
   fields.hidden = true;
   start.value = end.value = '';
+  end.placeholder = duration ? formatDuration(duration) : '1:30'; // the example matches the video
   hint.textContent = duration ? `Video length: ${formatDuration(duration)}` : '';
   showError('');
 }
@@ -45,7 +54,7 @@ export function setDisabled(disabled) {
 }
 
 export function focus() {
-  (parseTime(start.value) == null ? start : end).focus();
+  (range().start == null ? start : end).focus();
 }
 
 on.addEventListener('change', () => {

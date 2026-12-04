@@ -8,18 +8,37 @@ const hint = $('quality-hint');
 // Ordered best to worst; the order decides what "next best" means when falling back.
 const SETS = {
   youtube: [
-    { id: 'best', label: 'Best available' },
-    { id: '2160', label: '4K (2160p)' },
+    { id: 'best', label: 'Best' },
+    { id: '2160', label: '4K' },
     { id: '1440', label: '1440p' },
     { id: '1080', label: '1080p' },
     { id: '720', label: '720p' },
     { id: '480', label: '480p' },
     { id: '360', label: '360p' },
+    { id: '240', label: '240p' },
+    { id: '144', label: '144p' },
   ],
   tiktok: [{ id: 'hd', label: 'HD' }, { id: 'normal', label: 'Normal' }],
 };
+// The last quality picked on each platform, remembered (prefs.youtubeQuality, prefs.tiktokQuality).
 const preferred = { youtube: '1080', tiktok: 'hd' };
 let platform = 'youtube';
+
+// As few rows as the width allows, then the rows evened out: 9 options as 5+4 or 3+3+3 (never
+// 4+4+1), HD and Normal half each. Each column fits its longest label (or size under it).
+const GAP = 4;
+function layout() {
+  const spans = [...box.querySelectorAll('.segment > span')];
+  const width = box.clientWidth - 2 * GAP; // inside the box's padding
+  if (!spans.length || width <= 0) return;
+  const range = document.createRange();
+  const label = Math.max(...spans.flatMap((s) => [...s.children].map((c) => (range.selectNodeContents(c), range.getBoundingClientRect().width))));
+  const fit = Math.max(1, Math.floor((width + GAP) / (label + 24 + GAP)));
+  box.style.setProperty('--cols', Math.ceil(spans.length / Math.ceil(spans.length / fit)));
+}
+new ResizeObserver(layout).observe(box); // also runs once the options are first shown
+
+let sizeOf = () => ''; // "~275 MB" for a quality id, '' when unknown (size-estimate.js)
 
 function render(options, checkedId) {
   box.replaceChildren(
@@ -28,10 +47,28 @@ function render(options, checkedId) {
         'label',
         { className: 'segment' },
         h('input', { type: 'radio', name: 'quality', value: o.id, disabled: !o.available, checked: o.id === checkedId }),
-        h('span', { textContent: o.label })
+        h('span', {}, h('span', { className: 'q-label', textContent: o.label }), h('span', { className: 'q-size' }))
       )
     )
   );
+  updateSizes();
+}
+
+// Each quality's estimated size under its name; again when a clip changes them.
+export function updateSizes() {
+  for (const input of box.querySelectorAll('input')) {
+    const size = input.disabled ? '' : sizeOf(input.value);
+    const el = input.nextElementSibling.querySelector('.q-size');
+    el.textContent = size;
+    el.hidden = !size;
+  }
+  layout();
+}
+
+export function init(prefs, sizes) {
+  preferred.youtube = prefs.youtubeQuality;
+  preferred.tiktok = prefs.tiktokQuality;
+  sizeOf = sizes;
 }
 
 // Options for a platform with nothing selectable yet.
@@ -42,6 +79,7 @@ export function reset(p = 'youtube') {
 }
 
 // Picks the preferred option, else the next best below it, else the first available.
+// "Best" is listed only when it gets more than the top resolution, so the top one stands in for it.
 export function set(p, options) {
   platform = p;
   const order = SETS[p].map((o) => o.id);
@@ -51,8 +89,10 @@ export function set(p, options) {
   const pick = usable.find((o) => o.id === want) || usable.find((o) => rank(o.id) > rank(want)) || usable[0];
   render(options, pick?.id);
 
+  // What the video lacks; it stays when another quality is picked (the picked one shows which is used).
   const off = options.filter((o) => !o.available).map((o) => `${o.label} is ${o.reason}.`);
-  const fallback = pick && pick.id !== want ? `${SETS[p][rank(want)].label} is not offered for this video. Using ${pick.label}.` : '';
+  const said = options.some((o) => o.id === want && !o.available); // already explained by its reason
+  const fallback = pick && pick.id !== want && want !== 'best' && !said ? `${SETS[p][rank(want)].label} is not offered for this video.` : '';
   hint.textContent = [...off, fallback].filter(Boolean).join(' ');
 }
 
@@ -62,6 +102,7 @@ export function setAll(p) {
 }
 
 export const get = () => box.querySelector('input:checked')?.value;
+export const label = () => box.querySelector('input:checked + span .q-label')?.textContent || '';
 
 export function setDisabled(disabled) {
   root.disabled = disabled;
@@ -73,5 +114,5 @@ export function setHidden(hidden) {
 
 box.addEventListener('change', (e) => {
   preferred[platform] = e.target.value;
-  hint.textContent = '';
+  window.api.setPrefs({ [`${platform}Quality`]: e.target.value });
 });

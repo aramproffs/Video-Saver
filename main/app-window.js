@@ -13,7 +13,7 @@ module.exports = {
   set: (w) => (win = w),
   get: () => win,
   show,
-  // Set before a real quit, so "Minimize to tray" does not turn the close into a hide.
+  // Set before a real quit, so "Keep running in the tray" does not turn the close into a hide.
   quitting: () => quitting,
   allowQuit: () => (quitting = true),
 };

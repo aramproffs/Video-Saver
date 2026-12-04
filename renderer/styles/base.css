@@ -9,28 +9,109 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+::selection { color: var(--text); background: var(--selection); }
+/* Thin everywhere (the page, Settings, the history list): one scrollbar style, no arrow buttons. */
+html { scrollbar-color: var(--scrollbar) transparent; scrollbar-width: thin; }
+:is(.settings-panel, .playlist-list, .menu):hover { scrollbar-color: var(--scrollbar-hover) transparent; }
+
+/* Theme switch: the page cross-fades from a snapshot (lib/theme.js), never on load.
+   Kept under reduced motion on purpose: it changes color only, nothing moves. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--dur-theme); }
+
 p, ul, h2, fieldset, legend { margin: 0; padding: 0; }
 fieldset { border: 0; min-width: 0; }
 ul { list-style: none; }
 [hidden] { display: none !important; }
+[data-os="mac"] .not-mac { display: none !important; } /* set by renderer/platform.js */
 
 .app {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  max-width: 640px;
+  max-width: 680px;
   margin: 0 auto;
   padding: var(--space-3);
 }
+/* Two panels on the page color: the new download (link to Download) and Recent downloads. */
+.panel {
+  padding: var(--panel-pad);
+  background: var(--surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+.composer { display: flex; flex-direction: column; gap: var(--space-2); }
+/* The form reads as groups (link / how / which / where): 8px inside a field, 16px between fields,
+   24px between groups. */
+.group-start, #filename-section[hidden] + #folder-section { margin-top: var(--space-1); } /* playlists have no file name */
+/* Until a link has loaded, only the link field and history show. */
+.app.is-empty .needs-info { display: none !important; }
+
+/* The bottom bar (Download, or the progress of the download it started): stays in view while the
+   options above it scroll, as a full-width bar that the content slides under. Its top edge shows only
+   while it is stuck, so at rest it is just the end of the panel. */
+.dock {
+  position: sticky;
+  bottom: var(--sticky-bottom, 0px);
+  z-index: var(--z-sticky);
+  margin: 0 calc(-1 * var(--panel-pad));
+  container-type: scroll-state;
+}
+.dock-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--panel-pad) var(--space-2);
+  background: var(--surface);
+  transition: box-shadow var(--dur) var(--ease-out);
+}
+@container scroll-state(stuck: bottom) {
+  .dock-bar { box-shadow: 0 -1px 0 var(--border-subtle), 0 -10px 20px -14px oklch(0.2 0.03 255 / 0.35); }
+}
+/* Nothing to show (no link, nothing running), or a finished download's result has taken its place. */
+.app.is-empty:not(.is-busy) .dock, .app:has(#result.is-final:not([hidden])) .dock { display: none; }
+/* The download that runs is the one the form shows: its progress takes the button's place. */
+.app.is-running-shown #download { display: none; }
+.result { scroll-margin-bottom: calc(var(--control) + var(--space-4)); }
 
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
 
 .label-row { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
-.label { font-size: var(--text-sm); font-weight: 600; color: var(--text); }
+.label { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.section-title { margin: 0; font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
 .hint { font-size: var(--text-sm); color: var(--text-muted); }
 .hint:empty { display: none; }
 
-.divider { height: 1px; border: 0; margin: 0; background: var(--border); }
+/* Wide desktop windows, when "Two columns in a wide window" is on (data-wide, set by the preload and
+   Settings): the new download on the left, Recent downloads on the right with its own scroll. */
+@media (min-width: 1100px) {
+  [data-wide="on"] .app {
+    display: grid;
+    grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+    align-items: start;
+    max-width: 1320px;
+  }
+  [data-wide="on"] .app > :not(.composer, .history) { grid-column: 1 / -1; }
+  [data-wide="on"] .composer { grid-column: 1; }
+  [data-wide="on"] .history {
+    grid-column: 2;
+    position: sticky;
+    top: var(--space-3);
+    max-height: calc(100dvh - 2 * var(--space-3));
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-top: 0;
+  }
+  /* Its title, search and filters stay at the top while the list scrolls. */
+  [data-wide="on"] .history-top {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-sticky);
+    padding-top: var(--panel-pad);
+    padding-bottom: var(--space-1);
+    background: var(--surface);
+  }
+}
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -45,16 +126,18 @@ ul { list-style: none; }
   font: inherit;
   font-size: var(--text-lg);
   color: var(--text);
-  background: var(--surface);
+  background: var(--input-bg);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
 }
-.input::placeholder { color: var(--text-muted); }
-.input:hover:not(:disabled) { border-color: var(--text-muted); }
+.input::placeholder { color: var(--text-muted); opacity: 1; }
+/* Hover styles only where a pointer can hover: on a phone a tapped control would otherwise stay lit. */
+@media (hover: hover) { .input:hover:not(:disabled) { border-color: var(--text-muted); } }
 .input:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; border-color: transparent; }
-.input[aria-invalid="true"] { border-color: var(--error); }
-.input[aria-invalid="true"]:focus-visible { outline-color: var(--error); }
-.input:disabled { color: var(--text-muted); background: var(--fill); border-color: var(--border); cursor: not-allowed; }
+.input[aria-invalid="true"] { border-color: var(--danger); }
+.input[aria-invalid="true"]:focus-visible { outline-color: var(--danger); }
+.input:disabled { color: var(--text-disabled); background: var(--fill); border-color: var(--border-subtle); cursor: not-allowed; }
+.input:disabled::placeholder { color: var(--text-disabled); }
 .input-lg { min-height: 48px; }
 
 /* Buttons */
@@ -67,7 +150,7 @@ ul { list-style: none; }
   min-width: var(--control);
   padding: 0 var(--space-2);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   color: var(--text);
   background: transparent;
@@ -78,23 +161,28 @@ ul { list-style: none; }
 }
 .btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .btn:active:not(:disabled) { transform: scale(0.97); }
-.btn:disabled { cursor: not-allowed; color: var(--text-muted); }
+.btn:disabled { cursor: not-allowed; color: var(--text-disabled); }
 
-.btn-primary { color: var(--on-accent); background: var(--accent); }
-.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+/* Bold only for the main action (and danger buttons); everything else is regular weight. */
+.btn-primary { font-weight: 600; color: var(--on-accent); background: var(--accent); box-shadow: var(--shadow-sm); }
+@media (hover: hover) { .btn-primary:hover:not(:disabled) { background: var(--accent-hover); } }
 .btn-primary:active:not(:disabled) { background: var(--accent-active); }
-.btn-primary:disabled { background: var(--fill); }
+.btn-primary:disabled { background: var(--fill); box-shadow: none; }
 
-.btn-secondary { background: var(--surface); border-color: var(--border-strong); }
-.btn-secondary:hover:not(:disabled) { background: var(--fill); }
+.btn-secondary { background: var(--surface); border-color: var(--border); box-shadow: var(--shadow-sm); }
+@media (hover: hover) { .btn-secondary:hover:not(:disabled) { background: var(--fill); border-color: var(--border-strong); } }
 .btn-secondary:active:not(:disabled) { background: var(--fill-hover); }
-.btn-secondary:disabled { background: var(--fill); border-color: var(--border); }
+.btn-secondary:disabled { background: var(--fill); border-color: var(--border-subtle); box-shadow: none; }
 
 .btn-ghost { padding: 0 12px; }
-.btn-ghost:hover:not(:disabled) { background: var(--fill); }
+@media (hover: hover) { .btn-ghost:hover:not(:disabled) { background: var(--fill); } }
 .btn-ghost:active:not(:disabled) { background: var(--fill-hover); }
 
-.btn-block { width: 100%; min-height: 48px; font-size: var(--text-lg); }
+.btn-block { flex-wrap: wrap; gap: 0 0.3em; width: 100%; min-height: 48px; padding-block: var(--space-half); font-size: var(--text-lg); }
+/* What the Download button will save: "1080p · ~45 MB" next to "Download MP4". */
+.btn-detail { font-weight: 500; font-variant-numeric: tabular-nums; }
+.btn-detail::before { content: "·"; margin-right: 0.3em; }
+.btn-detail:empty, .is-loading .btn-detail { display: none; }
 
 /* Loading spinner, shown only while a button has .is-loading */
 .spinner {

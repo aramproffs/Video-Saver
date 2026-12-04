@@ -56,7 +56,7 @@ const dist = path.join(root, 'dist', 'android');
 fs.mkdirSync(dist, { recursive: true });
 for (const name of fs.readdirSync(outDir).filter((n) => n.endsWith('.apk') && (type === 'release' || n.includes('universal')))) {
   const abi = name.replace(/^app-|\.apk$/g, '').replace(new RegExp(`-?${type}`), '').replace(/-unsigned$/, '') || 'universal';
-  const target = path.join(dist, `video-saver-${pkg.version}-${abi}-${type}.apk`);
+  const target = path.join(dist, `media-saver-${pkg.version}-${abi}-${type}.apk`);
   fs.copyFileSync(path.join(outDir, name), target);
   console.log(`-> ${path.relative(root, target)}`);
 }
