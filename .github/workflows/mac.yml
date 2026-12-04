@@ -1,18 +1,14 @@
-# Builds the Mac app on GitHub's Macs (electron-builder cannot build it on Windows) and uploads it to the
-# draft release of the version in package.json, the same draft `npm run release:desktop` fills (RELEASING.md).
-# Run it by hand: Actions > Mac app > Run workflow.
+# Builds the Mac app on a GitHub Mac (electron-builder cannot build it on Windows): DMGs for Apple silicon
+# and Intel, each app started once to check that it runs. The DMGs, their .blockmap files and
+# latest-mac.yml are kept as the run's "mac" artifact, to add to the release (RELEASING.md).
+# Run it by hand: Actions > Mac app > Run workflow, or `gh workflow run mac.yml`.
 name: Mac app
 
 on: workflow_dispatch
 
-permissions:
-  contents: write # create or fill the draft release
-
 jobs:
   build:
     runs-on: macos-latest # Apple silicon
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -20,10 +16,26 @@ jobs:
           node-version: 24
       - run: npm ci
       - name: Build for Apple silicon
-        run: npx electron-builder --mac --arm64 --publish always
+        run: npx electron-builder --mac --arm64 --publish never
+      - name: Check the Apple silicon app runs
+        run: node scripts/smoke-test.js "dist/mac-arm64/Media Saver.app/Contents/MacOS/Media Saver"
       # npm ci fetched ffmpeg for this Apple silicon runner; the Intel app needs Intel's (yt-dlp_macos runs on both).
       - name: Build for Intel
         run: |
           rm node_modules/ffmpeg-static/ffmpeg
           npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --x64 --publish always
+          npx electron-builder --mac --x64 --publish never
+      - name: Check the Intel app
+        run: |
+          app="dist/mac/Media Saver.app/Contents"
+          lipo -archs "$app/MacOS/Media Saver" | grep -qx x86_64
+          lipo -archs "$app/Resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg" | grep -qx x86_64
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then node scripts/smoke-test.js "$app/MacOS/Media Saver"; else echo "No Rosetta on this runner, so the Intel app was not started"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: |
+            dist/*.dmg
+            dist/*.dmg.blockmap
+            dist/latest-mac.yml
+          if-no-files-found: error
