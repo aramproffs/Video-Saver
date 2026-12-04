@@ -22,14 +22,17 @@ Attach them to the same release (by hand; `npm run release:desktop` uploads only
    - `Media-Saver-Setup-<version>.exe`
    - `Media-Saver-Setup-<version>.exe.blockmap`
    - `latest.yml` (version and checksum; the app reads this to find the update)
-3. Mac (it cannot be built on Windows, so GitHub's Macs build it): commit and push, then on GitHub
-   Actions > Mac app > Run workflow. It uploads `Media-Saver-<version>-arm64.dmg` (Apple silicon),
-   `Media-Saver-<version>-x64.dmg` (Intel), their `.blockmap` files and `latest-mac.yml` to the draft
-   release `v<version>`, making the draft if there is none yet. It never adds to a published release,
-   so run it before step 4.
-4. Publish one of two ways:
-   - **By hand:** on GitHub, Releases > the draft `v<version>` > Edit, upload the three files above,
+3. Mac (it cannot be built on Windows, so a GitHub Mac builds it): commit and push, then on GitHub
+   Actions > Mac app > Run workflow (or `gh workflow run mac.yml`). It builds
+   `Media-Saver-<version>-arm64.dmg` (Apple silicon) and `Media-Saver-<version>-x64.dmg` (Intel),
+   starts each app once to check that it runs, and keeps the DMGs, their `.blockmap` files and
+   `latest-mac.yml` as the run's "mac" artifact (`gh run download <run id> -n mac`). They go into the
+   release in step 4 too.
+4. Publish one of three ways:
+   - **By hand:** on GitHub, Releases > Draft a new release, tag `v<version>`, upload the files above,
      Publish release.
+   - **With GitHub CLI** (`gh`, signed in): `gh release create v<version> --title "Media Saver <version>"
+     --notes-file <notes> <all the files>`.
    - **From the command line:** create a GitHub token with access to this repository's contents, then
      in PowerShell `$env:GH_TOKEN = '<token>'` and `npm run release:desktop`. This builds and uploads
      a draft release; open it on GitHub and click Publish. Keep the token on this computer only,
