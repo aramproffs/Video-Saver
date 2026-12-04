@@ -42,8 +42,8 @@ The same Gradle tasks also work directly: `cd android`, then `./gradlew assemble
    Allow it once.
 3. **Play Protect** may warn that the app is unknown. Choose "More details", then "Install anyway".
 4. Open Media Saver. Before the first download it asks to show notifications: allow it, so
-   downloads keep running in the background. If notifications were turned off, Settings > Background
-   shows **Turn on notifications**.
+   downloads keep running in the background. If notifications were turned off, Settings >
+   Notifications > Background downloads shows **Turn on notifications**.
 
 Files are saved to **Downloads/Media Saver** (visible in the gallery and file manager), or to a folder
 picked with **Change folder**; a slideshow's images go into a subfolder named after the post. Files
@@ -55,7 +55,7 @@ start. "Update" downloads it in the app; Android then asks once to allow install
 Media Saver, and to confirm the install. History and settings are kept.
 
 If downloads stop while the screen is off (some phones, Xiaomi among them, are strict), open
-Settings > Background > **Allow background downloads**. On Xiaomi phones also set the app's battery
+Settings > Notifications > Background downloads > **Allow background downloads**. On Xiaomi phones also set the app's battery
 saver to "No restrictions" in the system app info.
 
 ## The release keystore (back it up)

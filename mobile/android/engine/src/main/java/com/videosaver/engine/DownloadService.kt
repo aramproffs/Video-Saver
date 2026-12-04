@@ -108,7 +108,7 @@ class DownloadService : Service() {
     // The CPU may sleep with the screen off; a partial wake lock keeps the download moving (released when paused or done).
     private fun holdWakeLock(hold: Boolean) {
         if (hold && wakeLock?.isHeld != true) {
-            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "VideoSaver:download").apply { acquire(6 * 60 * 60 * 1000L) }
+            wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MediaSaver:download").apply { acquire(6 * 60 * 60 * 1000L) }
         } else if (!hold) {
             wakeLock?.takeIf { it.isHeld }?.release()
         }

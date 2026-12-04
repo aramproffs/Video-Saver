@@ -2,7 +2,8 @@
 
 Download YouTube and TikTok videos as MP4 or MP3, plus TikTok slideshows, stories and sounds, on
 Windows and Android. (Formerly Video Saver.) No account, no ads, no
-tracking: the app talks only to the video site, and to GitHub to check for its own updates.
+tracking: the app talks only to the video site, and to GitHub for updates (of the app and its
+download engine).
 
 **[Download the latest version](https://github.com/aramproffs/Video-Saver/releases/latest)**
 
@@ -32,6 +33,9 @@ app closes, Android shows "Update available" and asks before installing.
 - Clip a part of a video, change playback speed (0.5x to 2x), save subtitles and the thumbnail
 - Custom file names; on Android files go to Downloads/Media Saver or a folder you pick
 - Pause, resume and cancel; on Android downloads keep going with the screen off
+- Queue more links while one downloads (Up next); a notification and a sound when each is done
+- Sign-in cookies for videos that need an account (import from a browser on Windows, or a
+  cookies.txt file)
 - History with search and filters, optionally locked with a PIN
 - Light, dark and dark blue themes, or follow the system
 

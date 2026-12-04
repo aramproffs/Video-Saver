@@ -1,6 +1,6 @@
 # Releasing an update
 
-Both apps update from the GitHub releases of `aramproffs/Video-Saver` (the repository keeps its old
+The apps update from the GitHub releases of `aramproffs/Video-Saver` (the repository keeps its old
 name; the app is now called Media Saver); nothing secret is inside them, the repository and its
 releases are public.
 
@@ -40,5 +40,6 @@ Attach them to the same release (by hand; `npm run release:desktop` uploads only
 
 Only a published (not draft) release is offered to installed apps. The installer is not code
 signed, so Windows SmartScreen may warn on a fresh install ("More info", then "Run anyway");
-automatic updates do not show that warning. The Mac app is not signed by Apple either; README.md
-gives Mac users the Terminal command that lets it open.
+automatic updates do not show that warning. The Mac app is not signed by Apple either: Mac users
+run `xattr -cr "/Applications/Media Saver.app"` once in Terminal (and after each new version) so
+macOS lets it open.

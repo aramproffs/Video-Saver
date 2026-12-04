@@ -1,4 +1,4 @@
-// Video Saver's Android download engine: a Capacitor plugin around youtubedl-android
+// Media Saver's Android download engine: a Capacitor plugin around youtubedl-android
 // (bundled Python + yt-dlp + QuickJS, and ffmpeg). Included from android/settings.gradle.
 apply plugin: 'com.android.library'
 apply plugin: 'org.jetbrains.kotlin.android'
