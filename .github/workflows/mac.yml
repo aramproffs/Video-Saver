@@ -1,36 +1,50 @@
 # Builds the Mac app on a GitHub Mac (electron-builder cannot build it on Windows): DMGs for Apple silicon
-# and Intel, each app started once to check that it runs. The DMGs, their .blockmap files and
+# and Intel. Each app is checked to hold programs for its chip (electron-builder also verifies the signing)
+# and started once if this Mac can run it (scripts/smoke-test.js). The DMGs, their .blockmap files and
 # latest-mac.yml are kept as the run's "mac" artifact, to add to the release (RELEASING.md).
-# Run it by hand: Actions > Mac app > Run workflow, or `gh workflow run mac.yml`.
+# Run it by hand: Actions > Mac app > Run workflow, or `gh workflow run mac.yml`. It uses an Intel Mac,
+# since GitHub's Apple silicon Macs were often unavailable; `-f runner=macos-latest` picks one of those
+# (it starts both apps, the Intel one under Rosetta).
 name: Mac app
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: GitHub Mac to build on
+        type: choice
+        options: [macos-15-intel, macos-latest]
+        default: macos-15-intel
 
 jobs:
   build:
-    runs-on: macos-latest # Apple silicon
+    runs-on: ${{ inputs.runner }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: 24
       - run: npm ci
-      - name: Build for Apple silicon
-        run: npx electron-builder --mac --arm64 --publish never
-      - name: Check the Apple silicon app runs
-        run: node scripts/smoke-test.js "dist/mac-arm64/Media Saver.app/Contents/MacOS/Media Saver"
-      # npm ci fetched ffmpeg for this Apple silicon runner; the Intel app needs Intel's (yt-dlp_macos runs on both).
-      - name: Build for Intel
+      # npm ci fetched ffmpeg for this Mac's chip; the other app needs the other chip's (yt-dlp_macos runs on both).
+      - name: Build and check both apps
         run: |
+          check() {
+            local app=dist/mac want=x86_64
+            if [ "$1" = arm64 ]; then app=dist/mac-arm64; want=arm64; fi
+            app="$app/Media Saver.app/Contents"
+            lipo -archs "$app/MacOS/Media Saver" | grep -qx "$want"
+            lipo -archs "$app/Resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg" | grep -qx "$want"
+            if arch "-$want" /usr/bin/true 2>/dev/null; then node scripts/smoke-test.js "$app/MacOS/Media Saver"
+            else echo "This Mac cannot start the $1 app; its programs are for $want"; fi
+          }
+          host=x64; other=arm64
+          if [ "$(uname -m)" = arm64 ]; then host=arm64; other=x64; fi
+          npx electron-builder --mac --$host --publish never
+          check $host
           rm node_modules/ffmpeg-static/ffmpeg
-          npm_config_arch=x64 node node_modules/ffmpeg-static/install.js
-          npx electron-builder --mac --x64 --publish never
-      - name: Check the Intel app
-        run: |
-          app="dist/mac/Media Saver.app/Contents"
-          lipo -archs "$app/MacOS/Media Saver" | grep -qx x86_64
-          lipo -archs "$app/Resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg" | grep -qx x86_64
-          if arch -x86_64 /usr/bin/true 2>/dev/null; then node scripts/smoke-test.js "$app/MacOS/Media Saver"; else echo "No Rosetta on this runner, so the Intel app was not started"; fi
+          npm_config_arch=$other node node_modules/ffmpeg-static/install.js
+          npx electron-builder --mac --$other --publish never
+          check $other
       - uses: actions/upload-artifact@v4
         with:
           name: mac

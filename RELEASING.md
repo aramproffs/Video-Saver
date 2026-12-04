@@ -25,9 +25,9 @@ Attach them to the same release (by hand; `npm run release:desktop` uploads only
 3. Mac (it cannot be built on Windows, so a GitHub Mac builds it): commit and push, then on GitHub
    Actions > Mac app > Run workflow (or `gh workflow run mac.yml`). It builds
    `Media-Saver-<version>-arm64.dmg` (Apple silicon) and `Media-Saver-<version>-x64.dmg` (Intel),
-   starts each app once to check that it runs, and keeps the DMGs, their `.blockmap` files and
-   `latest-mac.yml` as the run's "mac" artifact (`gh run download <run id> -n mac`). They go into the
-   release in step 4 too.
+   checks that each holds programs for its chip, starts the app the build Mac can run (on the default
+   Intel Mac, the Intel one) and keeps the DMGs, their `.blockmap` files and `latest-mac.yml` as the
+   run's "mac" artifact (`gh run download <run id> -n mac`). They go into the release in step 4 too.
 4. Publish one of three ways:
    - **By hand:** on GitHub, Releases > Draft a new release, tag `v<version>`, upload the files above,
      Publish release.
