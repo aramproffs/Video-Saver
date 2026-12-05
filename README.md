@@ -7,31 +7,36 @@ download engine).
 
 ## Download
 
-Version 0.9.0. Pick the file for your device (on a Mac, Apple menu > About This Mac shows the chip),
-then follow [Install](#install) below.
+Click the link for your device. Your browser saves the file, usually in your **Downloads** folder.
+Then follow the [install steps](#install) below.
 
-| Device | Download |
+| Your device | Download |
 | --- | --- |
-| Windows | [Media-Saver-Setup-0.9.0.exe](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-Setup-0.9.0.exe) |
-| Mac with Apple silicon (M1 or newer) | [Media-Saver-0.9.0-arm64.dmg](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-arm64.dmg) |
-| Mac with Intel | [Media-Saver-0.9.0-x64.dmg](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-x64.dmg) |
-| Android, most phones | [media-saver-0.9.0-arm64-v8a-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-arm64-v8a-release.apk) |
-| Android, very old 32-bit phones | [media-saver-0.9.0-armeabi-v7a-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-armeabi-v7a-release.apk) |
-| Android, any phone (larger file) | [media-saver-0.9.0-universal-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-universal-release.apk) |
+| Windows PC | **[Download for Windows](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-Setup-0.9.0.exe)** |
+| Mac with an Apple M chip (M1, M2, M3…) | **[Download for Mac (M chip)](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-arm64.dmg)** |
+| Mac with an Intel chip | **[Download for Mac (Intel)](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-x64.dmg)** |
+| Android phone or tablet | **[Download for Android](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-universal-release.apk)** |
 
-Older versions and release notes: [all releases](https://github.com/aramproffs/Video-Saver/releases).
+**Which Mac do I have?** Click the Apple menu (top left of the screen) > **About This Mac**.
+"Chip: Apple M…" means an M chip; "Processor: Intel…" means Intel.
+
+This is version 0.9.0. Want a smaller Android file?
+[Most phones from 2017 on](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-arm64-v8a-release.apk)
+or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-armeabi-v7a-release.apk)
+(**Download for Android** works on both). Older versions and release notes:
+[all releases](https://github.com/aramproffs/Video-Saver/releases).
 
 ## Install
 
-**Windows:** download `Media-Saver-Setup-<version>.exe` and run it. The installer is not code
-signed, so Windows SmartScreen may warn the first time: choose "More info", then "Run anyway".
+**Windows:** open (double-click) the downloaded `Media-Saver-Setup-<version>.exe`. The installer
+is not code signed, so Windows SmartScreen may warn the first time: choose "More info", then
+"Run anyway".
 
 **Mac (macOS 12 or newer):**
 
-1. Check which Mac you have: Apple menu > **About This Mac**. "Chip: Apple M…" means Apple silicon,
-   "Processor: Intel…" means Intel.
-2. Download `Media-Saver-<version>-arm64.dmg` for Apple silicon or `Media-Saver-<version>-x64.dmg`
-   for Intel, open it and drag **Media Saver** onto the **Applications** folder.
+1. Download the file for your Mac from the table above (**Which Mac do I have?** is right under it):
+   `Media-Saver-<version>-arm64.dmg` for an M chip, `Media-Saver-<version>-x64.dmg` for Intel.
+2. Open the downloaded file and drag **Media Saver** onto the **Applications** folder.
 3. The app is not signed by Apple, so macOS blocks it at first. Open **Terminal** (Cmd + Space, type
    `Terminal`, press Enter), paste this line and press Enter (nothing is printed when it works):
 
@@ -48,11 +53,9 @@ signed, so Windows SmartScreen may warn the first time: choose "More info", then
 6. When the app says a new version is out, download it, drag it into Applications (**Replace**) and
    run the Terminal line from step 3 again.
 
-**Android (7.0 or newer):** download the APK on the phone and open it. Most phones need
-`...-arm64-v8a-release.apk`; very old 32-bit phones need `...-armeabi-v7a-release.apk`; the
-`...-universal-release.apk` works on both but is larger. Android asks to allow installing apps from
-your browser or file manager; Play Protect may say the app is unknown ("More details", then
-"Install anyway").
+**Android (7.0 or newer):** on the phone, tap **Download for Android** above, then open the
+downloaded file. Android asks to allow installing apps from your browser or file manager; Play
+Protect may say the app is unknown ("More details", then "Install anyway").
 
 The apps check this page's releases for updates: Windows installs the new version when the app
 closes, Android shows "Update available" and asks before installing, the Mac app says when a new
