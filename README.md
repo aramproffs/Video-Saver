@@ -5,7 +5,21 @@ Windows, Mac and Android. (Formerly Video Saver.) No account, no ads, no
 tracking: the app talks only to the video site, and to GitHub for updates (of the app and its
 download engine).
 
-**[Download the latest version](https://github.com/aramproffs/Video-Saver/releases/latest)**
+## Download
+
+Version 0.9.0. Pick the file for your device (on a Mac, Apple menu > About This Mac shows the chip),
+then follow [Install](#install) below.
+
+| Device | Download |
+| --- | --- |
+| Windows | [Media-Saver-Setup-0.9.0.exe](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-Setup-0.9.0.exe) |
+| Mac with Apple silicon (M1 or newer) | [Media-Saver-0.9.0-arm64.dmg](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-arm64.dmg) |
+| Mac with Intel | [Media-Saver-0.9.0-x64.dmg](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-x64.dmg) |
+| Android, most phones | [media-saver-0.9.0-arm64-v8a-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-arm64-v8a-release.apk) |
+| Android, very old 32-bit phones | [media-saver-0.9.0-armeabi-v7a-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-armeabi-v7a-release.apk) |
+| Android, any phone (larger file) | [media-saver-0.9.0-universal-release.apk](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-universal-release.apk) |
+
+Older versions and release notes: [all releases](https://github.com/aramproffs/Video-Saver/releases).
 
 ## Install
 

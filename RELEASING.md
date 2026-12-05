@@ -37,6 +37,8 @@ Attach them to the same release (by hand; `npm run release:desktop` uploads only
      in PowerShell `$env:GH_TOKEN = '<token>'` and `npm run release:desktop`. This builds and uploads
      a draft release; open it on GitHub and click Publish. Keep the token on this computer only,
      never in the project.
+5. In `README.md`, change the version in the Download section (the line above the table and every
+   link) to the new version, then commit and push.
 
 Only a published (not draft) release is offered to installed apps. The installer is not code
 signed, so Windows SmartScreen may warn on a fresh install ("More info", then "Run anyway");
