@@ -12,14 +12,27 @@ download engine).
 **Windows:** download `Media-Saver-Setup-<version>.exe` and run it. The installer is not code
 signed, so Windows SmartScreen may warn the first time: choose "More info", then "Run anyway".
 
-**Mac (macOS 12 or newer):** download `Media-Saver-<version>-arm64.dmg` for Apple silicon (M1 and
-newer) or `Media-Saver-<version>-x64.dmg` for Intel (Apple menu > About This Mac shows "Chip" or
-"Processor"), open it and drag Media Saver to Applications. The app is not signed by Apple, so macOS
-blocks it until you run this once in Terminal (again after installing a new version):
+**Mac (macOS 12 or newer):**
 
-```
-xattr -cr "/Applications/Media Saver.app"
-```
+1. Check which Mac you have: Apple menu > **About This Mac**. "Chip: Apple M…" means Apple silicon,
+   "Processor: Intel…" means Intel.
+2. Download `Media-Saver-<version>-arm64.dmg` for Apple silicon or `Media-Saver-<version>-x64.dmg`
+   for Intel, open it and drag **Media Saver** onto the **Applications** folder.
+3. The app is not signed by Apple, so macOS blocks it at first. Open **Terminal** (Cmd + Space, type
+   `Terminal`, press Enter), paste this line and press Enter (nothing is printed when it works):
+
+   ```
+   xattr -cr "/Applications/Media Saver.app"
+   ```
+
+   If you opened the app before this and macOS said it could not verify it, click **Done**, run the
+   line, then open the app again.
+4. Open Media Saver from Applications. If macOS asks to access your **Downloads** folder, click
+   **Allow**: downloads are saved there (you can pick another folder in Settings).
+5. Paste a YouTube or TikTok link, pick MP4 or MP3 and a quality, then **Download**. Closing the
+   window keeps downloads running (reopen it from the Dock or the menu bar icon); **Cmd+Q** quits.
+6. When the app says a new version is out, download it, drag it into Applications (**Replace**) and
+   run the Terminal line from step 3 again.
 
 **Android (7.0 or newer):** download the APK on the phone and open it. Most phones need
 `...-arm64-v8a-release.apk`; very old 32-bit phones need `...-armeabi-v7a-release.apk`; the
