@@ -1,7 +1,7 @@
 {
   "name": "video-saver",
   "productName": "Media Saver",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Download videos, photos and sounds from YouTube, TikTok and many other sites",
   "license": "GPL-3.0-or-later",
   "main": "main/main.js",
