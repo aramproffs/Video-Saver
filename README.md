@@ -1,7 +1,8 @@
 # Media Saver
 
-Download YouTube and TikTok videos as MP4 or MP3, plus TikTok slideshows, stories and sounds, on
-Windows, Mac and Android. (Formerly Video Saver.) No account, no ads, no
+Download videos as MP4 or MP3 from YouTube, TikTok, Facebook, Instagram, X (Twitter) and
+most other sites, plus TikTok slideshows, stories and sounds, on Windows, Mac and Android. (Formerly
+Video Saver.) No account, no ads, no
 tracking: the app talks only to the video site, and to GitHub for updates (of the app and its
 download engine).
 
@@ -48,7 +49,7 @@ is not code signed, so Windows SmartScreen may warn the first time: choose "More
    line, then open the app again.
 4. Open Media Saver from Applications. If macOS asks to access your **Downloads** folder, click
    **Allow**: downloads are saved there (you can pick another folder in Settings).
-5. Paste a YouTube or TikTok link, pick MP4 or MP3 and a quality, then **Download**. Closing the
+5. Paste a link (YouTube, TikTok, Instagram...), pick MP4 or MP3 and a quality, then **Download**. Closing the
    window keeps downloads running (reopen it from the Dock or the menu bar icon); **Cmd+Q** quits.
 6. When the app says a new version is out, download it, drag it into Applications (**Replace**) and
    run the Terminal line from step 3 again.
@@ -64,18 +65,24 @@ version is out (download it and replace the old one in Applications).
 ## What it does
 
 - Paste a link (or share it to the app on Android) and pick MP4 or MP3
+- Works with YouTube and TikTok, and with the other sites its download engine ([yt-dlp](https://github.com/yt-dlp/yt-dlp))
+  reads: Facebook, Instagram, X (Twitter), Odysee and many more; audio-only links are saved as
+  MP3. Some sites refuse downloads at times (Rumble's bot check) or change and break until the
+  engine is updated
 - Video quality from 144p up to 4K (8K when the video has it), as offered by the video; MP3 at 192 kbps
 - Playlists and channels (YouTube channels and Shorts tabs, TikTok profiles, playlists and
   collections): pick the videos, download them one after another; save a channel's profile picture
   or banner
-- TikTok slideshows and stories as images, a video or the sound; TikTok sounds as MP3
+- TikTok slideshows and stories as images, a video (you choose how long each slide shows) or the
+  sound; TikTok sounds as MP3
 - Short and share links (vm.tiktok.com, youtu.be...) work as they are
-- Clip a part of a video, change playback speed (0.5x to 2x), save subtitles and the thumbnail
+- Clip a part of a video, change playback speed (0.5x to 2x), remove the sound, save subtitles and
+  the thumbnail
 - Custom file names; on Android files go to Downloads/Media Saver or a folder you pick
 - Pause, resume and cancel; on Android downloads keep going with the screen off
 - Queue more links while one downloads (Up next); a notification and a sound when each is done
-- Sign-in cookies for videos that need an account (import from a browser on Windows or Mac, or a
-  cookies.txt file)
+- Sign-in cookies for videos that need an account on YouTube, TikTok, Instagram, Facebook or X
+  (import from a browser on Windows or Mac, or a cookies.txt file)
 - History with search and filters, optionally locked with a PIN
 - Light, dark and dark blue themes, or follow the system
 

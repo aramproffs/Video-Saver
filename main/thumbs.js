@@ -12,7 +12,7 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 async function save(id, url) {
   if (!/^https:\/\//i.test(url || '')) return null; // the link comes from site metadata: never a local file
   try {
-    const res = await net.fetch(url);
+    const res = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); // a stalled server must not hold the finished download
     if (!res.ok) return null;
     const name = `${id}.${EXT[res.headers.get('content-type')?.split(';')[0]] || 'jpg'}`;
     fs.mkdirSync(dir, { recursive: true });

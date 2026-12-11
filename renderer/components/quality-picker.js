@@ -20,8 +20,10 @@ const SETS = {
   ],
   tiktok: [{ id: 'hd', label: 'HD' }, { id: 'normal', label: 'Normal' }],
 };
-// The last quality picked on each platform, remembered (prefs.youtubeQuality, prefs.tiktokQuality).
-const preferred = { youtube: '1080', tiktok: 'hd' };
+SETS.other = SETS.youtube; // every other site: resolutions too
+SETS.slides = SETS.tiktok; // Instagram and Facebook photo posts: HD or Normal, remembered apart from TikTok's
+// The last quality picked on each platform, remembered (prefs.youtubeQuality, tiktokQuality, otherQuality, slidesQuality).
+const preferred = { youtube: '1080', tiktok: 'hd', other: '1080', slides: 'hd' };
 let platform = 'youtube';
 
 // As few rows as the width allows, then the rows evened out: 9 options as 5+4 or 3+3+3 (never
@@ -68,6 +70,8 @@ export function updateSizes() {
 export function init(prefs, sizes) {
   preferred.youtube = prefs.youtubeQuality;
   preferred.tiktok = prefs.tiktokQuality;
+  preferred.other = prefs.otherQuality;
+  preferred.slides = prefs.slidesQuality;
   sizeOf = sizes;
 }
 
@@ -78,7 +82,8 @@ export function reset(p = 'youtube') {
   hint.textContent = '';
 }
 
-// Picks the preferred option, else the next best below it, else the first available.
+// Picks the preferred option, else the next best below it, else the nearest above it (a small preferred size
+// stays small), else the first available.
 // "Best" is listed only when it gets more than the top resolution, so the top one stands in for it.
 export function set(p, options) {
   platform = p;
@@ -86,13 +91,15 @@ export function set(p, options) {
   const want = preferred[p];
   const rank = (id) => order.indexOf(id);
   const usable = options.filter((o) => o.available);
-  const pick = usable.find((o) => o.id === want) || usable.find((o) => rank(o.id) > rank(want)) || usable[0];
+  const pick = usable.find((o) => o.id === want) || usable.find((o) => rank(o.id) > rank(want)) || usable.filter((o) => rank(o.id) < rank(want)).pop() || usable[0];
   render(options, pick?.id);
 
   // What the video lacks; it stays when another quality is picked (the picked one shows which is used).
   const off = options.filter((o) => !o.available).map((o) => `${o.label} is ${o.reason}.`);
   const said = options.some((o) => o.id === want && !o.available); // already explained by its reason
-  const fallback = pick && pick.id !== want && want !== 'best' && !said ? `${SETS[p][rank(want)].label} is not offered for this video.` : '';
+  // A lone "Best (576p)" or "Best available" (a site that gives no sizes) says itself what is saved.
+  const lone = options.every((o) => o.id === 'best');
+  const fallback = pick && pick.id !== want && want !== 'best' && !said && !lone ? `${SETS[p][rank(want)].label} is not offered for this video.` : '';
   hint.textContent = [...off, fallback].filter(Boolean).join(' ');
 }
 

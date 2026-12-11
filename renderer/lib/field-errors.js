@@ -8,6 +8,7 @@ const BOXES = {
   thumbnail: ['format', 'Format'],
   clip: ['clip-section', 'Clip'],
   speed: ['speed-section', 'Playback speed'],
+  mute: ['mute-section', 'Remove sound'],
   filename: ['filename-section', 'File name'],
   folder: ['folder-section', 'Save folder'],
 };

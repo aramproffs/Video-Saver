@@ -16,8 +16,13 @@ export function addLinkSetting() {
   const row = document.createElement('label');
   row.className = 'switch';
   row.innerHTML = '<span>Open YouTube and TikTok links in Media Saver</span><input type="checkbox" role="switch" id="open-links">';
-  $('settings-general').append(row);
+  // Android 12+ also asks the user to approve the sites, on the page that opens when the switch goes on.
+  const hint = Object.assign(document.createElement('p'), { className: 'hint switch-hint', hidden: true, textContent: 'Android also needs your OK: on its "Open by default" page, turn on "Open supported links" and add the links.' });
+  $('settings-general').append(row, hint);
   const box = $('open-links');
   VideoShare.getLinkHandling().then(({ enabled }) => (box.checked = enabled));
-  box.addEventListener('change', () => VideoShare.setLinkHandling({ enabled: box.checked }));
+  box.addEventListener('change', async () => {
+    const r = await VideoShare.setLinkHandling({ enabled: box.checked }).catch(() => ({}));
+    hint.hidden = !r.settings;
+  });
 }

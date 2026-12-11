@@ -1,11 +1,15 @@
 // Sign-in cookies for private stories and private or age-restricted videos: a cookies.txt imported from
-// a browser (read by yt-dlp, desktop) or from a cookies.txt file. Only TikTok and YouTube cookies are
-// kept (cookie-store.js holds them). yt-dlp gets the file, TikTok page reads (http.js) a Cookie header.
+// a browser (read by yt-dlp, desktop) or from a cookies.txt file. Only the cookies of the sites in NAMES
+// are kept (cookie-store.js holds them). yt-dlp gets the file, TikTok page reads (http.js) a Cookie header.
 const fs = require('fs');
 const bin = require('./binaries');
 const store = require('./cookie-store');
 
-const SITES = /(^|\.)(tiktok\.com|youtube\.com)$/i;
+// The sites whose sign-in can matter for a download, by cookie domain.
+const NAMES = { 'youtube.com': 'YouTube', 'tiktok.com': 'TikTok', 'instagram.com': 'Instagram', 'facebook.com': 'Facebook', 'x.com': 'X', 'twitter.com': 'X' };
+const SITES = new RegExp(`(^|\\.)(${Object.keys(NAMES).join('|').replace(/\./g, '\\.')})$`, 'i');
+const siteName = (domain) => NAMES[domain.replace(/^\./, '').toLowerCase().match(SITES)[2]];
+const LIST = 'YouTube, TikTok, Instagram, Facebook or X';
 const BROWSERS = { firefox: 'Firefox', chrome: 'Chrome', edge: 'Edge', brave: 'Brave', opera: 'Opera', vivaldi: 'Vivaldi', chromium: 'Chromium' };
 
 // Netscape format: domain, subdomains, path, secure, expiry, name, value (HttpOnly lines are prefixed).
@@ -24,14 +28,14 @@ const read = () => parse(store.read()).filter(live);
 // What Settings shows: how many cookies, for which sites.
 function state() {
   const rows = read();
-  return { count: rows.length, sites: [...new Set(rows.map((f) => (/tiktok/i.test(f[0]) ? 'TikTok' : 'YouTube')))] };
+  return { count: rows.length, sites: [...new Set(rows.map((f) => siteName(f[0])))] };
 }
 
-// Keeps the file's unexpired TikTok and YouTube cookies; anything else fails with what to do instead.
+// Keeps the file's unexpired cookies of those sites; anything else fails with what to do instead.
 function save(text) {
   if (!lines(text).length) throw new Error('This is not a cookies.txt file. Export the cookies in Netscape format (cookies.txt), then import that file.');
   const rows = parse(text);
-  if (!rows.length) throw new Error('No TikTok or YouTube cookies found. Sign in on tiktok.com or youtube.com, then import again.');
+  if (!rows.length) throw new Error(`No ${LIST} cookies found. Sign in on one of these sites, then import again.`);
   const kept = rows.filter(live);
   if (!kept.length) throw new Error('These cookies have expired. Sign in again, then export and import new ones.');
   store.write(`# Netscape HTTP Cookie File\n${kept.map((f) => f.join('\t')).join('\n')}\n`);
@@ -51,7 +55,7 @@ async function importBrowser(browser) {
   if (parse(text).length) return save(text);
   if (/could not find .* cookies database/i.test(r.err)) throw new Error(`${name} was not found on this computer.`);
   if (/decrypt|app.bound|could not copy|permission denied/i.test(r.err)) throw new Error(`${name} protects its cookies, so they cannot be read (on Windows, Chrome and Edge do). Use Firefox, or export a cookies.txt file with a browser extension.`);
-  throw new Error(`No TikTok or YouTube cookies found in ${name}. Sign in there first, then import again.`);
+  throw new Error(`No ${LIST} cookies found in ${name}. Sign in there first, then import again.`);
 }
 
 function clear() {

@@ -59,7 +59,12 @@ ipcMain.handle('folder:choose', async (e) => {
   settings.save({ saveDir: r.filePaths[0] });
   return r.filePaths[0];
 });
-ipcMain.handle('folder:open', () => shell.openPath(settings.get().saveDir));
+ipcMain.handle('folder:open', () => {
+  try {
+    fs.mkdirSync(settings.get().saveDir, { recursive: true }); // deleted meanwhile: made again, as a download would
+  } catch {}
+  return shell.openPath(settings.get().saveDir);
+});
 
 // A new link stops the yt-dlp still fetching the previous one.
 let infoHold = {};
@@ -73,7 +78,16 @@ const sender = (e) => (p) => {
   indicator.track(p);
   if (!e.sender.isDestroyed()) e.sender.send('download:progress', p);
 };
-const notified = (r) => (notifyResult(r), indicator.finish(r), r);
+// Files saved in this session: their result's Open and Show in folder work also when they are not kept in
+// the history ("Save downloads to history" off).
+const finished = new Set();
+const known = (file) => store.hasFile(file) || finished.has(file);
+const notified = (r) => {
+  for (const file of [r.result?.file, r.file]) if (file) finished.add(file);
+  notifyResult(r);
+  indicator.finish(r);
+  return r;
+};
 ipcMain.handle('download:start', async (e, url, opts) => notified(await jobs.start(url, opts, sender(e))));
 ipcMain.handle('download:resume', async (e, id) => notified(await jobs.resume(id, sender(e))));
 ipcMain.handle('download:pause', () => jobs.pause());
@@ -112,7 +126,7 @@ ipcMain.handle('history:rename', (_e, id, name) =>
     unlockedOnly();
     const entry = store.find(id);
     if (!entry?.file || !fs.existsSync(entry.file)) throw new Error('The file was moved or deleted.');
-    store.patch(id, { file: renameDownload(entry.file, name) });
+    store.patch(id, { file: renameDownload(entry.file, name, store.hasFile) });
     return { history: store.list() };
   })
 );
@@ -123,9 +137,12 @@ ipcMain.handle('history:delete', (_e, id, deleteFile) =>
     unlockedOnly();
     const entry = store.find(id);
     if (!deleteFile) return store.removeWithUndo(id), { history: store.list() };
-    if (entry?.file) {
+    // A file that is gone already (moved or deleted meanwhile) only loses its row.
+    if (entry?.file && fs.existsSync(entry.file)) {
       const subtitles = subtitlesOf(entry.file); // listed before the video goes
-      await shell.trashItem(entry.file);
+      await shell.trashItem(entry.file).catch(() => {
+        throw new Error(`The file could not be moved to ${process.platform === 'win32' ? 'the Recycle Bin' : 'the trash'}. It may be open in another app.`);
+      });
       for (const srt of subtitles) await shell.trashItem(srt).catch(() => {});
     }
     store.remove(id);
@@ -134,8 +151,8 @@ ipcMain.handle('history:delete', (_e, id, deleteFile) =>
   })
 );
 ipcMain.handle('history:undo-delete', () => (lock.isLocked() ? [] : (store.undoRemove(), store.list())));
-ipcMain.handle('file:show', (_e, file) => store.hasFile(file) && shell.showItemInFolder(file));
-ipcMain.handle('file:open', (_e, file) => store.hasFile(file) && shell.openPath(file));
+ipcMain.handle('file:show', (_e, file) => known(file) && shell.showItemInFolder(file));
+ipcMain.handle('file:open', (_e, file) => known(file) && shell.openPath(file));
 
 // Quitting mid-download pauses it, so it shows as Interrupted with Resume on the next launch.
 app.on('before-quit', () => jobs.pause());

@@ -23,7 +23,7 @@ function scopeOf(html) {
 // The post (TikTok's itemStruct) behind a /video/, /photo/ or story link.
 async function readPost(url) {
   const m = new URL(url).pathname.match(/^\/@([^/]*)\/(?:video|photo)\/(\d+)/);
-  if (!m) throw new Error('This link is not a supported video. Paste a link to a video, Short, post, sound, playlist or profile.');
+  if (!m) throw new Error('This link is not supported. Paste a link to a video, song, post, playlist or profile.');
   const detail = scopeOf(await http.text(`https://www.tiktok.com/@${m[1]}/video/${m[2]}`))['webapp.video-detail'];
   const item = detail?.itemInfo?.itemStruct;
   if (!item?.id) throw new Error(statusError(detail?.statusCode));

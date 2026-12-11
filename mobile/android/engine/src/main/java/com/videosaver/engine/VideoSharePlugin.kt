@@ -5,6 +5,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -53,7 +56,12 @@ class VideoSharePlugin : Plugin() {
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
             PackageManager.DONT_KILL_APP,
         )
-        call.resolve(JSObject().put("enabled", on))
+        // Android 12+ opens web links only in an app the user approved for those sites: its "Open by default"
+        // page opens, where they are added (settings=true: the page says how).
+        val settings = on && Build.VERSION.SDK_INT >= 31 && runCatching {
+            context.startActivity(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
+        call.resolve(JSObject().put("enabled", on).put("settings", settings))
     }
 
     /** Text on the clipboard, for the Paste button: Android's WebView does not let the page read it. */

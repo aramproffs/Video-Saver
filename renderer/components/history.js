@@ -19,9 +19,10 @@ let items = [];
 let handlers = {};
 let menuItem = null; // { item, meta } the open menu acts on
 
-// Clearing everything always asks first, then offers Undo for 8 s.
+// Clearing always asks first, then offers Undo for 8 s. Unfinished downloads (Resume) stay.
+const finished = () => items.filter((h) => h.status === 'done');
 clear.addEventListener('click', async () => {
-  const n = items.length;
+  const n = finished().length;
   const message = `This removes ${n} ${n === 1 ? 'entry' : 'entries'}. Your downloaded files are not deleted.`;
   if (!(await confirmAction({ title: 'Clear all history?', message, confirm: 'Clear history' }))) return;
   render(await window.api.clearHistory());
@@ -74,7 +75,7 @@ const TOOLS_FROM = 5;
 
 function draw() {
   const shown = locked ? [] : search.filter(items);
-  clear.hidden = locked || items.length === 0;
+  clear.hidden = locked || !finished().length;
   tools.hidden = locked || (items.length < TOOLS_FROM && !search.active());
   empty.hidden = locked || shown.length > 0;
   const q = search.query();
@@ -132,7 +133,7 @@ $('menu-delete').addEventListener('click', async () => {
   const choice = await chooseDelete(item);
   if (!choice || (choice === 'file' && android && !(await confirmFile(item, button)))) return button.focus();
   const r = await window.api.deleteHistory(item.id, choice === 'file');
-  if (!r.ok) return;
+  if (!r.ok) return showToast(r.error);
   render(r.history);
   if (choice === 'entry') showToast('Removed from history.', 'Undo', async () => render(await window.api.undoDeleteHistory()));
   else if (!android) showToast(/Win/i.test(navigator.platform) ? 'Moved to the Recycle Bin.' : 'Moved to the trash.');

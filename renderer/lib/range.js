@@ -17,3 +17,19 @@ export function parseRange(text) {
 export const inRange = (ranges, n) => ranges.some(([from, to]) => n >= from && n <= to);
 
 export const RANGE_ERROR = 'Type a number (10) or a range (4-7).';
+
+// "Seconds for specific slides": "3-7 4s" shows slides 3 to 7 for 4 seconds each, "9 2.5s" slide 9;
+// combined with commas ("1 5s, 3-7 4s"). The "s" is optional. Returns [[from, to, seconds], ...]
+// (seconds to a tenth), or null when the text cannot be read.
+export function parseSlideTimes(text) {
+  const times = [];
+  for (const part of text.split(',')) {
+    const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?(?:\s*[:=]\s*|\s+)(\d+(?:\.\d+)?)\s*(?:s|secs?|seconds?)?$/i);
+    const [from, to] = m ? [+m[1], +(m[2] ?? m[1])] : [];
+    if (!m || from < 1 || to < from) return null;
+    times.push([from, to, Math.round(m[3] * 10) / 10]);
+  }
+  return times;
+}
+
+export const SLIDE_TIMES_ERROR = 'Type slides and seconds, like 3-7 4s.';

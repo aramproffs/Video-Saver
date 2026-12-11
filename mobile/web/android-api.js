@@ -68,6 +68,9 @@ const send = (p) => {
   background.progress(p);
   listeners.forEach((cb) => cb(p));
 };
+// Files saved in this session and their uris: the result's Open works also when they are not kept in the
+// history ("Save downloads to history" off).
+const finished = new Map();
 // Runs a download call (after start-up) in the foreground service, with the ongoing notification,
 // then the finished/failed notification from main/notifications.js, and attaches the fresh history.
 const job = async (call, title) => {
@@ -75,6 +78,7 @@ const job = async (call, title) => {
   await background.askNotifications();
   background.begin(title);
   const r = await call();
+  if (r.result?.uri) finished.set(r.result.file, r.result.uri);
   await cleanWork();
   background.end(r);
   notifications.notifyResult(r);
@@ -178,7 +182,13 @@ window.api = {
       if (!deleteFile) return store.removeWithUndo(id), { history: await history() };
       const entry = store.find(id);
       // A slideshow's images were saved one by one (uris); the rest are one file.
-      if (entry?.uri) for (const uri of entry.uris || [entry.uri]) await VideoFiles.delete({ uri });
+      if (entry?.uri) {
+        for (const uri of entry.uris || [entry.uri]) {
+          await VideoFiles.delete({ uri }).catch(() => {
+            throw new Error('The file could not be deleted. Delete it in your file manager.');
+          });
+        }
+      }
       store.remove(id);
       thumbs.prune(store.all());
       return { history: await history() };
@@ -188,8 +198,8 @@ window.api = {
   showFile: async () => VideoFiles.showFolder({ folder: settings.get().androidFolder?.uri }).catch(() => {}),
   openFolder: async () => VideoFiles.showFolder({ folder: settings.get().androidFolder?.uri }).catch(() => {}), // Settings > General
   openFile: async (file) => {
-    const entry = entryOf(file);
-    if (entry?.uri) await VideoFiles.open({ uri: entry.uri, name: file }).catch(() => {});
+    const uri = entryOf(file)?.uri || finished.get(file);
+    if (uri) await VideoFiles.open({ uri, name: file }).catch(() => {});
   },
   thumbSrc: (file) => Capacitor.convertFileSrc(`file://${file}`),
   engineVersion,

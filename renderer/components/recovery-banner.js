@@ -3,6 +3,8 @@ import { $, reveal } from '../lib/dom.js';
 const banner = $('recovery');
 const text = $('recovery-text');
 
+export const hide = () => (banner.hidden = true);
+
 // Shown at launch when a playlist download stopped unexpectedly (crash, power loss, quit mid-way).
 // saved: { total, left, done } from the main process, or null.
 export function init(saved, { onResume, onDiscard }) {

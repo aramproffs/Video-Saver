@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 
-// Windows rules are the strictest, so they apply on every OS.
-function sanitize(name) {
-  let s = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s{2,}/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 150); // "A || B" -> "A B"
+// Windows rules are the strictest, so they apply on every OS. Cut to `max` characters without splitting an
+// emoji, then without a trailing dot or space (Explorer cannot open such names).
+function sanitize(name, max = 150) {
+  let s = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/\s{2,}/g, ' ').trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '').replace(/[.\s]+$/, ''); // "A || B" -> "A B"
   if (/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(s)) s += '_';
   return s;
 }

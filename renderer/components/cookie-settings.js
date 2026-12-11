@@ -11,6 +11,11 @@ const confirm = $('cookie-confirm');
 const buttons = [$('cookie-import'), fileButton, $('cookie-replace'), $('cookie-clear')];
 let replacing = false;
 
+// The "?" by Import from file: on a phone it says the file comes from a computer; on a computer, how to make it there.
+if (document.documentElement.dataset.platform !== 'android') {
+  $('cookie-file-help').textContent = 'A cookies.txt file is made on a computer like this one: sign in to the site in your browser, then export the file with a cookies.txt browser extension and import it here. Use it when Import from browser does not work. The same file also works in the Android app.';
+}
+
 // On Windows, Chrome and Edge protect their cookies (the import says so when it fails), so they are not offered.
 if (/Windows/.test(navigator.userAgent)) {
   for (const o of browser.options) {
@@ -24,7 +29,8 @@ if (/Windows/.test(navigator.userAgent)) {
 async function showState() {
   const s = await window.api.cookieState();
   const saved = s.count > 0;
-  status.replaceChildren(saved ? `Cookies saved for ${s.sites.join(' and ')}.` : 'No cookies saved.');
+  const sites = s.sites.length > 1 ? `${s.sites.slice(0, -1).join(', ')} and ${s.sites.at(-1)}` : s.sites[0];
+  status.replaceChildren(saved ? `Cookies saved for ${sites}.` : 'No cookies saved.');
   if (saved) status.insertAdjacentHTML('afterbegin', icons.check);
   status.classList.toggle('is-saved', saved);
   actions.hidden = !saved || !confirm.hidden;

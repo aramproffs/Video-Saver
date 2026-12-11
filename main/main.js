@@ -16,13 +16,26 @@ if (!fs.existsSync(path.join(app.getPath('userData'), 'settings.json')) && fs.ex
   }
 }
 
+// One app at a time: a second one (started again while this one sits in the tray) would overwrite this
+// one's settings and history. It shows this window instead, before it reads or writes anything.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
 const settings = require('./settings');
 const store = require('./history-store');
 const thumbs = require('./thumbs');
+// A download that failed last time cannot be resumed (migrate drops it): its partial files go too, unless an
+// unfinished download uses the same name.
+const { cleanup } = require('../downloader');
+const unfinished = new Set(store.all().filter((h) => ['downloading', 'paused', 'interrupted'].includes(h.status)).map((h) => h.marker));
+for (const h of store.all()) if (h.status === 'failed' && h.marker && h.dir && !unfinished.has(h.marker)) cleanup(h.dir, h.marker);
 store.migrate();
 const binaries = require('../downloader/binaries');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
+app.on('second-instance', () => appWindow.show());
 const tray = require('./tray');
 const windowState = require('./window-state');
 require('./ipc');

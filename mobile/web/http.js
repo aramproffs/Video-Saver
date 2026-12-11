@@ -6,6 +6,8 @@ import cookies from '../../downloader/cookies.js';
 
 // Same browser headers as desktop: TikTok sends a post's data with its desktop page.
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
+// A signed-out browser opening a page (no sign-in or referer): Instagram and Facebook send a post's data only then.
+const NAVIGATE = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'none', 'sec-fetch-user': '?1', 'upgrade-insecure-requests': '1' };
 const NETWORK = 'No network connection. Check your connection and try again.';
 
 function headersFor(url, extra) {
@@ -13,10 +15,10 @@ function headersFor(url, extra) {
   return { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', referer: 'https://www.tiktok.com/', ...(cookie && { cookie }), ...extra };
 }
 
-async function get(url, headers, disableRedirects = false) {
+async function get(url, headers, disableRedirects = false, page = false) {
   let r;
   try {
-    r = await CapacitorHttp.get({ url, headers: headersFor(url, headers), responseType: 'text', connectTimeout: 20000, readTimeout: 20000, disableRedirects });
+    r = await CapacitorHttp.get({ url, headers: page ? NAVIGATE : headersFor(url, headers), responseType: 'text', connectTimeout: 20000, readTimeout: 20000, disableRedirects });
   } catch {
     throw new Error(NETWORK);
   }
@@ -35,10 +37,11 @@ export async function finalUrl(url) {
   return url;
 }
 
-export const text = async (url, headers) => {
-  const { data } = await get(url, headers);
+export const text = async (url, headers, page = false) => {
+  const { data } = await get(url, headers, false, page);
   return typeof data === 'string' ? data : JSON.stringify(data ?? '');
 };
+export const page = (url) => text(url, undefined, true);
 
 export async function json(url, headers) {
   try {

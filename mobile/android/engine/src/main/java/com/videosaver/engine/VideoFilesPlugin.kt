@@ -178,8 +178,12 @@ class VideoFilesPlugin : Plugin() {
         if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) {
             val name = DocumentFile.fromSingleUri(context, uri)?.name
             DocumentsContract.deleteDocument(resolver, uri)
-            // Downloads go straight into the picked folder, so its other files are the siblings.
-            if (name != null) DocumentFile.fromTreeUri(context, uri)?.listFiles()?.filter { isSubtitle(it.name, name) }?.forEach { it.delete() }
+            // Downloads go straight into the picked folder, so its other files are the siblings. The folder is the
+            // tree's root (fromTreeUri on the file's own uri would list the file, not its folder).
+            if (name != null) runCatching {
+                val folder = DocumentsContract.buildTreeDocumentUri(uri.authority, DocumentsContract.getTreeDocumentId(uri))
+                DocumentFile.fromTreeUri(context, folder)?.listFiles()?.filter { isSubtitle(it.name, name) }?.forEach { it.delete() }
+            }
         } else if (Build.VERSION.SDK_INT >= 29) {
             val (name, dir) = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
                 ?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null } ?: (null to null)
@@ -194,9 +198,10 @@ class VideoFilesPlugin : Plugin() {
         null
     }
 
-    // "<name>.<lang>.srt" (or "<name>.srt") saved with the video "<name>.<ext>"; a saved image has none.
+    // "<name>.<lang>.srt" (or "<name>.srt") saved with the video "<name>.<ext>"; a saved image or MP3 has none
+    // (the .srt of a video with the same name stays).
     private fun isSubtitle(candidate: String?, file: String): Boolean {
-        if (candidate == null || file.endsWith(".jpg", ignoreCase = true) || file.endsWith(".png", ignoreCase = true)) return false
+        if (candidate == null || listOf(".jpg", ".png", ".mp3").any { file.endsWith(it, ignoreCase = true) }) return false
         val base = Regex.escape(file.substringBeforeLast('.'))
         return Regex("^$base(\\.[^.]+)?\\.srt$", RegexOption.IGNORE_CASE).matches(candidate)
     }
@@ -276,7 +281,9 @@ class VideoFilesPlugin : Plugin() {
     @PluginMethod
     fun saveThumb(call: PluginCall) = background(call) {
         val file = File(thumbDir, "${call.getString("id")}.jpg")
-        URL(call.getString("url")).openStream().use { input -> file.outputStream().use { input.copyTo(it) } }
+        // Timeouts: a stalled server must not hold the finished download (the default waits forever).
+        val conn = URL(call.getString("url")).openConnection().apply { connectTimeout = 20000; readTimeout = 20000 }
+        conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
         JSObject().put("path", file.absolutePath)
     }
 

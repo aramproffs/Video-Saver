@@ -17,8 +17,10 @@ export function init(handlers) {
   queue.init({ onRetry: next });
 }
 
-// Starts the job now, or adds it to the queue while another one runs or is paused.
+// Starts the job now, or adds it to the queue while another one runs or is paused. The same download (same
+// key) already running or waiting is not added again: a double click saves one copy.
 export function submit(job) {
+  if (running?.key === job.key || queue.has(job.key)) return;
   if (running) queue.add(job);
   else run(job);
   app.onSettled();
@@ -38,7 +40,8 @@ async function run(job) {
   const pending = job.run();
   // Main marks the entry as running before it answers this, so its Resume/Remove row disappears.
   window.api.getSettings().then((s) => history.render(s.history));
-  const r = await pending;
+  // A call that throws (instead of answering with an error) must not leave every later download waiting.
+  const r = await pending.catch((e) => ({ ok: false, error: e?.message || 'Download failed. Try again.' }));
   if (r.history) history.render(r.history);
   if (app.prefs.sound && r.ok && !r.paused && !r.cancelled && (!r.batch || r.done > 0)) play('done', app.prefs); // no sound for failures
   if (r.paused) {
@@ -48,16 +51,17 @@ async function run(job) {
   running = null;
   // With more waiting, the next one starts at once: a failure stays listed under Up next instead.
   const more = queue.count() > 0;
-  const again = () => submit(r.id ? { ...job, run: () => window.api.resume(r.id) } : job);
+  const retry = r.id ? { ...job, run: () => window.api.resume(r.id) } : job; // continues the failed download
+  const again = () => submit(retry);
   if (r.batch) {
     if (!more) progress.batchDone(r);
-    else if (r.cancelled || !r.done) queue.fail(job, r.skipped?.[0]?.reason || 'None of the videos were downloaded.');
+    else if (!r.cancelled && !r.done) queue.fail(job, r.skipped?.[0]?.reason || 'None of the videos were downloaded.'); // canceled: dropped, as below
   } else if (r.ok) {
     if (!more) progress.done(r.result, { thumb: job.thumb, final: app.shownKey() === job.key });
   } else if (r.cancelled) {
     if (!more) progress.canceled(() => submit(job));
   } else if (more) {
-    queue.fail(job, r.error);
+    queue.fail(retry, r.error);
   } else {
     // The message goes to the box it belongs to (link, quality, folder...) when the form shows this
     // download; the result points there.

@@ -35,18 +35,22 @@ function downloadChannelImage(c, opts, dir, onProgress) {
   const file = path.join(dir, `${base}.${ext}`);
   const raw = path.join(dir, `${base}.download`);
   let job = null;
-  let stopped = false;
+  let stopped = ''; // 'cancel' or 'pause' (which starts over on Resume: it is one small image)
+  const stopError = () => Object.assign(new Error(stopped === 'pause' ? 'Paused' : 'Download canceled.'), stopped === 'pause' ? { paused: true } : { cancelled: true });
   onProgress({ percent: 0, stage: `Downloading ${LABEL[which].toLowerCase()}` });
   const promise = (async () => {
     await http.save(url, raw);
-    if (stopped) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
+    if (stopped) {
+      fs.rmSync(raw, { force: true }); // stopped while the image downloaded
+      throw stopError();
+    }
     job = runFfmpeg(['-i', raw, '-frames:v', '1'], { tmp: path.join(dir, `${base}.tmp.${ext}`), file, seconds: 0, error: `Could not save the ${LABEL[which].toLowerCase()}.` });
-    await job.promise.finally(() => fs.rmSync(raw, { force: true }));
+    await job.promise.catch((e) => Promise.reject(stopped ? stopError() : e)).finally(() => fs.rmSync(raw, { force: true }));
     onProgress({ percent: 1, stage: 'Finishing' });
     return { file, title: `${c.name} ${LABEL[which].toLowerCase()}`, platform: c.platform, format: 'image', quality: LABEL[which], note: '', clip: false };
   })();
-  const cancel = () => ((stopped = true), job?.cancel());
-  return { promise, cancel, pause: cancel, marker: base };
+  const stop = (how) => ((stopped = how), job?.cancel());
+  return { promise, cancel: () => stop('cancel'), pause: () => stop('pause'), marker: base };
 }
 
 module.exports = { youtubeImages, tiktokImages, downloadChannelImage };

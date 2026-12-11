@@ -14,11 +14,11 @@ function dateText(ms) {
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', ...year, hour: 'numeric', minute: '2-digit' });
 }
 
-// ["MP4 1080p", "14.8 MB", "Today, 12:52"], ["MP3", ...], ["Image", ...] or ["Slideshow, 9 images", ...].
-// Older entries may lack format or date.
+// ["MP4 1080p", "14.8 MB", "Today, 12:52"] ("MP4 1080p, no sound" after Remove sound), ["MP3", ...], ["Image", ...]
+// or ["Slideshow, 9 images", ...]. Older entries may lack format or date.
 function metaParts(item) {
   if (PENDING[item.status]) return [PENDING[item.status]];
-  const kind = item.format === 'image' ? (item.quality && item.quality !== 'Image' ? item.quality : 'Image') : item.format === 'slideshow' ? `Slideshow, ${item.quality}` : item.format === 'mp3' ? item.quality || 'MP3' : `MP4 ${item.quality || ''}`.trim();
+  const kind = item.format === 'image' ? (item.quality && item.quality !== 'Image' ? item.quality : 'Image') : item.format === 'slideshow' ? `Slideshow, ${item.quality}` : item.format === 'mp3' ? item.quality || 'MP3' : `MP4 ${item.quality || ''}`.trim() + (item.opts?.mute ? ', no sound' : '');
   return [kind, item.size ? formatBytes(item.size) : '', item.date ? dateText(item.date) : ''].filter(Boolean);
 }
 
@@ -59,7 +59,9 @@ export function historyRow(item, handlers) {
   if (pending) {
     main = h('div', { className: 'history-main' }, thumbnail(item), text);
     const button = (label, onclick) => h('button', { className: 'btn btn-ghost', type: 'button', textContent: label, onclick });
-    actions = [button('Resume', () => handlers.onResume(item)), button('Remove', () => handlers.onDiscard(item.id))];
+    // A paused download is the one paused in the progress block, whose Resume and Cancel act on it (a Resume
+    // here would queue it a second time); an interrupted one (the app was closed) resumes from here.
+    actions = item.status === 'interrupted' ? [button('Resume', () => handlers.onResume(item)), button('Remove', () => handlers.onDiscard(item.id))] : [];
   } else {
     main = h('button', { className: 'history-main', type: 'button', disabled: item.missing, title: item.missing ? '' : `Open ${item.name}`, onclick: () => window.api.openFile(item.file) }, thumbnail(item), text);
     const more = iconButton('more', 'More actions', () => handlers.onMenu(item, more, meta));

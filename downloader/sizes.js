@@ -1,5 +1,6 @@
 // Estimated download size (bytes) per quality option, from the format list yt-dlp already returned.
 // It mirrors the selectors: the best video up to the cap (H.264 preferred at equal size) plus the best audio.
+const { capOf } = require('./qualities');
 const isVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const h264 = (f) => /^(avc1|h264)/i.test(f.vcodec || '');
@@ -35,11 +36,15 @@ function estimateSizes(raw, key, qualities, vertical) {
   const worst = () =>
     formats.filter((f) => isVideo(f) && f.height).sort((a, b) => a.height - b.height || h264(b) - h264(a) || (a.tbr || 0) - (b.tbr || 0))[0];
 
-  // MP3 is encoded at 192 kbps: 24,000 bytes per second.
-  const sizes = { mp3: seconds * 24000 };
+  // Without its sound (Remove sound): the video stream alone; a file with its sound in it loses its audio bitrate.
+  const silent = (v) => (!v ? 0 : hasAudio(v) ? Math.max(0, bytesOf(v, seconds) - (v.abr || 0) * 125 * seconds) : bytesOf(v, seconds));
+
+  // MP3 is encoded at 192 kbps: 24,000 bytes per second. `muted`: each quality's size without its sound.
+  const sizes = { mp3: seconds * 24000, muted: {} };
   for (const q of qualities) {
-    if (key === 'tiktok') sizes[q.id] = total(q.id === 'hd' ? best(0) : worst());
-    else sizes[q.id] = total(best(q.id === 'best' ? 0 : Number(q.id)));
+    const v = key === 'tiktok' ? (q.id === 'hd' ? best(0) : worst()) : best(q.id === 'best' ? 0 : capOf(Number(q.id)));
+    sizes[q.id] = total(v);
+    sizes.muted[q.id] = silent(v);
   }
   return sizes;
 }

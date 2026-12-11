@@ -21,9 +21,10 @@ let version = null;
 // Updates yt-dlp to the latest build of the chosen channel. Resolves { ok, version }.
 export async function updateEngine(ms = 60000) {
   const info = await engineInit;
-  updating = Promise.race([VideoEngine.update({ channel: channel() }), timeout(ms)]).catch(() => null); // offline: keep the current copy
+  // One update at a time (the start-up one, Settings, "Update engine and retry"): a second request waits for
+  // it instead of replacing yt-dlp twice at once. Offline: the current copy stays.
+  updating ??= Promise.race([VideoEngine.update({ channel: channel() }), timeout(ms)]).catch(() => null).finally(() => (updating = null));
   const r = await updating;
-  updating = null;
   version = plain(r?.version) || version || info.version;
   return { ok: !!r, version };
 }

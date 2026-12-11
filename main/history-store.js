@@ -8,7 +8,8 @@ const lock = require('./history-lock');
 // status: 'downloading' | 'paused' | 'interrupted' | 'failed' | 'done'.
 const LIMIT = 50;
 const all = () => settings.get().history;
-const write = (list) => settings.save({ history: list.slice(0, LIMIT) });
+// The newest 50; an unfinished download (Resume, its partial files) stays however many came after it.
+const write = (list) => settings.save({ history: list.filter((h, i) => i < LIMIT || h.status !== 'done') });
 
 // Old entries get an id and 'done'; downloads that were running when the app closed become 'interrupted'.
 function migrate() {
@@ -53,21 +54,24 @@ function update(id, patch) {
 const patch = (id, changes) => write(all().map((h) => (h.id === id ? { ...h, ...changes } : h)));
 
 const remove = (id) => write(all().filter((h) => h.id !== id));
-// Removing one row from the list keeps it (in memory) so "Undo" can put it back.
+// Removing one row from the list keeps it (in memory, with its place) so "Undo" can put it back there: not at
+// the end, where a download finishing meanwhile in a full history would push it out again.
 let removed = null;
 const removeWithUndo = (id) => {
-  removed = find(id) || null;
+  const index = all().findIndex((h) => h.id === id);
+  removed = index < 0 ? null : { entry: all()[index], index };
   remove(id);
 };
 const undoRemove = () => {
-  if (removed) write([...all(), removed]);
+  if (removed) write([...all().slice(0, removed.index), removed.entry, ...all().slice(removed.index)]);
   removed = null;
 };
-// Clear keeps what it removed (in memory) so "Undo" can put it back.
+// Clear keeps what it removed (in memory) so "Undo" can put it back. Unfinished downloads (running, paused,
+// interrupted) stay, with their partial files and Resume.
 let cleared = [];
 const clear = () => {
-  cleared = all().filter((h) => h.status !== 'downloading');
-  write(all().filter((h) => h.status === 'downloading'));
+  cleared = all().filter((h) => h.status === 'done');
+  write(all().filter((h) => h.status !== 'done'));
 };
 const undoClear = () => {
   write([...all(), ...cleared]);

@@ -21,10 +21,20 @@ export function showSkeleton() {
 }
 
 // A list's length: its real total while more pages remain ("132 videos", or "100+" when unknown), else
-// the videos actually listed (TikTok counts private ones it does not list).
+// the videos actually listed (TikTok counts private ones it does not list). A music site's list counts
+// tracks, an Instagram profile its latest posts (`latest`: it has more).
 function listLength(info) {
   const n = info.hasMore ? info.total ?? `${info.entries.length}+` : info.entries.length;
-  return `${n} ${n === 1 ? 'video' : 'videos'}`;
+  const text = `${n} ${info.noun || (info.audioOnly ? 'track' : 'video')}${n === 1 ? '' : 's'}`;
+  return info.latest ? `Latest ${text}` : text;
+}
+
+// TikTok's slides; an Instagram or Facebook post's photos (Facebook lists the first 5 of a bigger set),
+// or its items when some are videos.
+function slideCount(info) {
+  if (info.platform === 'tiktok') return `${info.slides} slides`;
+  if (info.more) return `${info.slides} of ${info.slides + info.more} photos`;
+  return `${info.slides} ${info.videos?.length ? 'items' : 'photos'}`;
 }
 
 // Channels and profiles show their round profile picture (`avatar`) instead of a video thumbnail.
@@ -38,7 +48,7 @@ export function show(info) {
   title.textContent = info.title;
   channel.textContent = info.channel;
   if (info.kind === 'playlist') duration.textContent = listLength(info);
-  else if (info.kind === 'slideshow') duration.textContent = info.story ? 'Story' : info.slides === 1 ? 'Photo' : `${info.slides} slides`;
+  else if (info.kind === 'slideshow') duration.textContent = info.story ? 'Story' : info.slides === 1 ? 'Photo' : slideCount(info);
   else duration.textContent = info.duration ? formatDuration(info.duration) : '';
   reveal(root);
 }

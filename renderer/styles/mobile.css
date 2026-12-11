@@ -64,6 +64,8 @@
 }
 
 [data-platform="android"] .dialog-actions { flex-wrap: wrap; }
+/* An error's button ("Update engine and retry") goes under its message when both do not fit on one line. */
+[data-platform="android"] .field-msg { flex-wrap: wrap; }
 [data-platform="android"] .dialog-actions .btn { flex: 1 1 auto; }
 /* Toast above the bottom bar and the navigation bar. */
 [data-platform="android"] .toast { bottom: calc(var(--control) + var(--space-4) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); }

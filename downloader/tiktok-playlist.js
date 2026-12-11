@@ -8,7 +8,7 @@ const { tiktokTitle } = require('./title');
 
 const QUERY = { aid: '1988', app_language: 'en', app_name: 'tiktok_web', browser_language: 'en-US', browser_name: 'Mozilla', browser_platform: 'Win32', channel: 'tiktok_web', device_platform: 'web_pc', os: 'windows', region: 'US', language: 'en' };
 const LIMITED = 'Too many requests. Wait a minute and try again.';
-const cursors = new Map(); // mix link -> where its next page starts
+const cursors = new Map(); // "<mix link> <videos listed so far>" -> where the next page starts
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -44,11 +44,14 @@ function entryOf(it) {
   };
 }
 
-async function page(url, cursor) {
+// `listed`: how many videos the list showed before this page. The next cursor is kept by the count after
+// it, so a list shown again from its first page (the link pasted again) still loads its pages in order.
+async function page(url, cursor, listed = 0) {
   const r = await backoff(() => call('item_list', { mixId: mixId(url), count: '30', cursor: String(cursor) }), (x) => !x?.itemList);
   if (!r?.itemList) throw new Error(LIMITED);
-  cursors.set(url, r.cursor);
-  return { entries: r.itemList.filter((it) => !it.privateItem).map(entryOf), hasMore: !!r.hasMore };
+  const entries = r.itemList.filter((it) => !it.privateItem).map(entryOf);
+  cursors.set(`${url} ${listed + entries.length}`, r.cursor);
+  return { entries, hasMore: !!r.hasMore };
 }
 
 async function readMix(url) {
@@ -58,6 +61,6 @@ async function readMix(url) {
   return { kind: 'playlist', platform: 'tiktok', url, title: m.name || 'TikTok playlist', channel: m.creator?.nickname || '', thumbnail: m.cover || first.entries[0].thumbnail, entries: first.entries, total: m.videoCount || null, hasMore: first.hasMore, isChannel: false };
 }
 
-const moreMix = (url) => page(url, cursors.get(url) ?? 0);
+const moreMix = (url, offset) => page(url, cursors.get(`${url} ${offset}`) ?? 0, offset);
 
 module.exports = { readMix, moreMix, backoff };

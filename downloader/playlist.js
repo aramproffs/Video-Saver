@@ -2,12 +2,27 @@ const { run } = require('./runner');
 const { kindOf } = require('./url-normalize');
 const { moreMix, backoff } = require('./tiktok-playlist');
 const { tiktokTitle } = require('./title');
+const { withArtwork } = require('./soundcloud');
 
 const PAGE = 100;
-const CHANNEL = /^https?:\/\/(www\.|m\.)?youtube\.com\/(@[^/?#]+|channel\/[^/?#]+|c\/[^/?#]+|user\/[^/?#]+)\/?(\?.*)?$/i;
+// A channel: its bare link, or its Home (featured) or Videos tab (the link copied while on that tab).
+const CHANNEL = /^(https?:\/\/(?:www\.|m\.)?youtube\.com\/(?:@[^/?#]+|channel\/[^/?#]+|c\/[^/?#]+|user\/[^/?#]+))(?:\/(?:featured|videos))?\/?(\?.*)?$/i;
+const MUSIC = /^(soundcloud|audiomack|bandcamp|mixcloud)/i; // lists of these sites hold audio only (saved as MP3)
+const SOUNDCLOUD = /^soundcloud/i; // lists whose tracks come without names or artwork (soundcloud.js)
 
-// A bare channel link lists its tabs (Videos, Shorts, Live); point it at the Videos tab instead.
-const normalize = (url) => (CHANNEL.test(url) ? url.replace(/\/?(\?.*)?$/, '/videos$1') : url);
+// An untitled item (SoundCloud sets list none) is named after its link: ".../world-on-fire-1" is "world on fire 1".
+function slugOf(url) {
+  try {
+    const u = new URL(url);
+    const s = /(^|\.)(youtube\.com|tiktok\.com)$/.test(u.hostname) ? '' : decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() || '');
+    return /[a-z]/i.test(s) ? s.replace(/[-_]+/g, ' ').trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+// A channel lists its tabs (Videos, Shorts, Live), or its Home shelves; point it at the Videos tab instead.
+const normalize = (url) => url.replace(CHANNEL, '$1/videos$2');
 
 // One page of a playlist or channel, without opening each video (fast).
 const pageArgs = (url, offset) => ['-J', '--flat-playlist', '--playlist-items', `${offset + 1}:${offset + PAGE}`, '--', normalize(url)];
@@ -18,17 +33,28 @@ function thumbOf(e) {
 }
 
 // Nested playlists (a channel's "Playlists" tab) are left out: only videos can be downloaded.
-// TikTok titles lose their trailing hashtags (title.js).
-function entriesOf(raw, tiktok) {
+// TikTok titles lose their trailing hashtags (title.js). A post with several videos (Instagram, X,
+// Facebook) lists the videos themselves, whose own links are the post's or the files': each becomes
+// the post's link plus "#item-<n>" (index.js reads and downloads that item of the post).
+function entriesOf(raw, tiktok, url, offset = 0) {
   return (raw.entries || [])
     .filter((e) => e && !/tab$/i.test(e.ie_key || ''))
-    .map((e) => ({ id: e.id, url: e.url || e.webpage_url, title: (tiktok ? tiktokTitle(e.title) : e.title) || (e.uploader ? `Video by @${e.uploader}` : e.id), duration: e.duration || 0, thumbnail: thumbOf(e) }));
+    .map((e, i) => ({
+      id: e.id,
+      url: /^url/.test(e._type || '') ? e.url || e.webpage_url : `${url}#item-${e.playlist_index || offset + i + 1}`,
+      title: (tiktok ? tiktokTitle(e.title) : e.title) || (e.uploader ? `Video by @${e.uploader}` : slugOf(e.url) || e.id),
+      duration: e.duration || 0,
+      thumbnail: thumbOf(e),
+    }));
 }
 
 const isTiktok = (url) => /(^|\.)tiktok\.com$/.test(new URL(url).hostname);
 
 // yt-dlp names a TikTok collection "<user>-<name as in the link>": take the readable name from the link.
-const collectionTitle = (url) => kindOf(url) === 'collection' && decodeURIComponent(new URL(url).pathname.match(/\/collection\/(.*)-\d+\/?$/)[1]);
+const collectionTitle = (url) => {
+  const name = kindOf(url) === 'collection' && new URL(url).pathname.match(/\/collection\/(.*)-\d+\/?$/)?.[1]; // none in ".../collection/<id>"
+  return name && decodeURIComponent(name);
+};
 
 // A YouTube channel or TikTok profile is named after the account, with its @handle under it
 // (yt-dlp calls them "MrBeast - Videos" and "kurozame_").
@@ -39,36 +65,42 @@ function accountNames(raw, platform, url) {
   return { title: nickname || handle || raw.title, channel: handle ? `@${handle}` : '' };
 }
 
-function playlistInfo(raw, platform, url) {
-  const entries = entriesOf(raw, platform === 'tiktok');
+// The picture is the first item's, else the list's own (a SoundCloud set's artwork).
+async function playlistInfo(raw, platform, url) {
+  const entries = entriesOf(raw, platform === 'tiktok', url);
   const total = raw.playlist_count || null;
   if (!entries.length && platform === 'tiktok') throw new Error('TikTok listed no videos here. The account may be private or empty, or TikTok is limiting requests. Try again in a minute.');
+  if (!entries.length) throw new Error('This playlist is empty or private.'); // not an empty list with nothing to pick
   const isChannel = CHANNEL.test(url);
   const account = isChannel || (platform === 'tiktok' && kindOf(url) === 'profile');
   const names = account ? accountNames(raw, platform, url) : { title: collectionTitle(url) || raw.title || 'Playlist', channel: raw.channel || raw.uploader || '' };
+  const thumbnail = entries[0]?.thumbnail || thumbOf(raw);
+  if (SOUNDCLOUD.test(raw.extractor_key || '')) await withArtwork(entries, thumbOf(raw));
   return {
     kind: 'playlist',
     platform,
     url,
     title: names.title || 'Playlist',
     channel: names.channel,
-    thumbnail: entries[0]?.thumbnail || '',
+    thumbnail,
     entries,
     total,
     hasMore: entries.length === PAGE && (!total || total > PAGE),
     isChannel,
+    audioOnly: MUSIC.test(raw.extractor_key || ''),
   };
 }
 
 async function fetchMore(url, offset) {
   const kind = kindOf(url);
-  if (kind === 'mix') return moreMix(url);
+  if (kind === 'mix') return moreMix(url, offset);
   const read = async () => JSON.parse(await run(pageArgs(url, offset)).promise);
   // TikTok answers profile and collection lists it is limiting with an empty page, as on the first page.
   const tiktok = kind === 'profile' || kind === 'collection';
   const raw = tiktok ? await backoff(read, (r) => !r.entries?.length) : await read();
-  const entries = entriesOf(raw, isTiktok(url));
+  const entries = entriesOf(raw, isTiktok(url), url, offset);
   if (tiktok && !entries.length) throw new Error('TikTok listed no more videos. If there are more, TikTok may be limiting requests: try again in a minute.');
+  if (SOUNDCLOUD.test(raw.extractor_key || '')) await withArtwork(entries, thumbOf(raw), offset);
   const total = raw.playlist_count || null;
   return { entries, hasMore: entries.length === PAGE && (!total || total > offset + PAGE) };
 }

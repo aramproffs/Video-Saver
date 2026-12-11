@@ -11,6 +11,7 @@ let mp3 = false;
 let locked = false;
 let batch = false;
 let retimed = false;
+let clipped = false;
 
 // Playlists: languages are not known per video, so offer common ones; each video uses its own
 // subtitles in that language, or auto captions when there are none.
@@ -25,7 +26,9 @@ function sync() {
     ? 'Subtitles are not available for MP3.'
     : retimed
       ? 'Subtitles are off when the playback speed is changed.'
-      : tracks.length
+      : clipped
+        ? 'Subtitles are off for a clip that starts after 0:00: their times would not match it.'
+        : tracks.length
         ? ''
         : 'This video has no subtitles.';  on.disabled = locked || !!reason;
   if (reason) on.checked = false;
@@ -47,6 +50,7 @@ export function reset(list) {
   section.hidden = list === undefined;
   batch = list === 'playlist';
   tracks = batch ? COMMON : list || [];
+  clipped = false; // the clip resets with the video too
   on.checked = false;
   lang.replaceChildren(...tracks.map((t, i) => h('option', { value: String(i), textContent: t.label })));
   lang.value = String(pickDefault());
@@ -61,6 +65,13 @@ export function setFormat(format) {
 // Subtitle timing would no longer match a sped-up or slowed-down file.
 export function setSpeed(speed) {
   retimed = speed !== 1;
+  sync();
+}
+
+// A clip gets the whole video's subtitles with their own times (they are not cut with it), which only fit a
+// clip that starts at 0:00.
+export function setClip(late) {
+  clipped = late;
   sync();
 }
 

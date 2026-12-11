@@ -1,13 +1,13 @@
 // Android version of downloader/speed.js: the same ffmpeg command (downloader/speed-args.js), run by
 // the VideoEngine plugin with the engine's own ffmpeg. The file is still in the app's work folder here.
 import { VideoEngine } from './engine.js';
-import { speedArgs, speedProgress } from '../../downloader/speed-args.js';
+import { speedArgs, speedProgress, NO_AUDIO } from '../../downloader/speed-args.js';
 
 let seq = 0;
 
-export function applySpeed(file, factor, seconds, onProgress, stereo) {
+export function applySpeed(file, factor, seconds, onProgress, stereo, mute) {
   const id = `speed-${Date.now()}-${++seq}`;
-  const { tmp, args } = speedArgs(file, factor, stereo);
+  const { tmp, args } = speedArgs(file, factor, stereo, mute);
   let cancelled = false;
 
   const promise = (async () => {
@@ -20,7 +20,7 @@ export function applySpeed(file, factor, seconds, onProgress, stereo) {
       // On success the plugin swaps tmp in for the file; otherwise it deletes tmp.
       const r = await VideoEngine.ffmpeg({ id, args, tmp, file });
       if (cancelled || r.cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
-      if (r.code !== 0) throw new Error('Could not change the speed of this file.');
+      if (r.code !== 0) throw Object.assign(new Error('Could not change the speed of this file.'), { noAudio: NO_AUDIO.test(r.err || '') }); // as on desktop
       return file;
     } finally {
       sub.remove();

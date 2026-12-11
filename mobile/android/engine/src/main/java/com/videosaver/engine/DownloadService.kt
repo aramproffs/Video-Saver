@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -32,6 +34,8 @@ class DownloadService : Service() {
         /** Set by the plugin: "pause", "resume" or "cancel" from the notification buttons. */
         var onAction: ((String) -> Unit)? = null
         private var running = false
+        private val main = Handler(Looper.getMainLooper())
+        private var stopping: Runnable? = null
 
         fun channels(context: Context) {
             if (Build.VERSION.SDK_INT < 26) return
@@ -40,24 +44,37 @@ class DownloadService : Service() {
             nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT))
         }
 
-        /** Shows or updates the ongoing notification (starts the service the first time). percent < 0: indeterminate. */
-        fun update(context: Context, title: String, text: String, percent: Int, paused: Boolean) {
+        /**
+         * Shows or updates the ongoing notification (starts the service the first time). percent < 0: indeterminate.
+         * On the main thread, like stop() and the service's own callbacks, so their state never races.
+         */
+        fun update(context: Context, title: String, text: String, percent: Int, paused: Boolean) = main.post {
+            stopping?.let(main::removeCallbacks) // a download right after the last one keeps the service
+            stopping = null
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_PERCENT, percent).putExtra(EXTRA_PAUSED, paused)
             if (!running) {
-                running = true
-                androidx.core.content.ContextCompat.startForegroundService(context, intent)
+                // Android 12+ refuses this while the app is in the background with no service running: the
+                // download then goes on without the notification (a throw here would close the app).
+                running = runCatching { androidx.core.content.ContextCompat.startForegroundService(context, intent) }.isSuccess
             } else {
                 NotificationManagerCompat.from(context).apply {
                     if (areNotificationsEnabled()) notify(ID, build(context, title, text, percent, paused))
                 }
-                context.startService(intent.setAction("wake")) // keeps the wake lock in step with paused/active
+                runCatching { context.startService(intent.setAction("wake")) } // keeps the wake lock in step with paused/active
             }
         }
 
-        fun stop(context: Context) {
-            running = false
-            context.stopService(Intent(context, DownloadService::class.java))
+        // A few seconds later, so the next download in Up next (which may start in the background) keeps the
+        // running service: Android 12+ would not let the app start it again from there.
+        fun stop(context: Context) = main.post {
+            val app = context.applicationContext
+            stopping?.let(main::removeCallbacks)
+            stopping = Runnable {
+                stopping = null
+                running = false
+                app.stopService(Intent(app, DownloadService::class.java))
+            }.also { main.postDelayed(it, 3000) }
         }
 
         private fun action(context: Context, name: String, label: String) = NotificationCompat.Action(
@@ -97,7 +114,12 @@ class DownloadService : Service() {
                     channels(this)
                     val n = build(this, intent?.getStringExtra(EXTRA_TITLE) ?: "Downloading", intent?.getStringExtra(EXTRA_TEXT) ?: "", intent?.getIntExtra(EXTRA_PERCENT, -1) ?: -1, paused)
                     val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
-                    ServiceCompat.startForeground(this, ID, n, type)
+                    // Refused (say, Android 15's daily limit is used up): no notification, rather than a crash.
+                    if (runCatching { ServiceCompat.startForeground(this, ID, n, type) }.isFailure) {
+                        running = false
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
                 }
                 holdWakeLock(!paused)
             }
@@ -118,5 +140,19 @@ class DownloadService : Service() {
         wakeLock?.takeIf { it.isHeld }?.release()
         running = false
         super.onDestroy()
+    }
+
+    // Android 15 ends a data sync service after 6 hours a day; it must stop at once, or the app is closed.
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        running = false
+        stopSelf()
+    }
+
+    // The app was swiped away from the recent apps: the page that ran its downloads is gone, so the
+    // notification and the wake lock go too (an unfinished download shows Resume next time).
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        running = false
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 }

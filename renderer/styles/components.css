@@ -251,8 +251,9 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
   border-radius: var(--radius-inner);
 }
 
-/* What can be pasted, one line per site: only before a link has loaded, and not under an error. */
+/* What can be pasted, one line per site under a lead line: only before a link has loaded, and not under an error. */
 .url-hint { display: flex; flex-direction: column; gap: 2px; text-wrap: pretty; }
+.url-hint-lead { margin-bottom: 2px; font-weight: 600; color: var(--text-secondary); }
 .app:not(.is-empty) .url-hint, #url-msg:not(:empty) ~ .url-hint { display: none; }
 .app:has(#preview:not([hidden])) .url-hint { display: none; } /* gone as soon as a link starts loading, so nothing jumps later */
 /* A small text action in a label row (File name: Reset); its tap area is larger than it looks. */
@@ -296,7 +297,7 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 .is-loading .preview-meta span:last-child { width: 40px; height: 16px; }
 .is-loading .thumb img { visibility: hidden; }
 
-/* "More options" (speed, subtitles, clip, image format). */
+/* "More options" (slide seconds, speed, remove sound, subtitles, clip, image format). */
 .more > summary {
   display: flex;
   align-items: center;
@@ -315,6 +316,11 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 @media (prefers-reduced-motion: reduce) {
   .more-chevron { transition: none; }
 }
+/* "Seconds for specific slides [box] ?": the tip opens under the whole row so it fits on a phone. */
+.slide-times-row { position: relative; display: flex; align-items: center; gap: var(--space-1); }
+.slide-times-row .help { position: static; margin: 0; }
+.slide-times-row .help-btn { position: relative; } /* keeps its larger tap area around the button, not the row */
+.slide-times-row .help-tip { left: 0; right: 0; width: auto; }
 
 /* Playlist */
 .playlist { display: flex; flex-direction: column; gap: var(--space-1); }

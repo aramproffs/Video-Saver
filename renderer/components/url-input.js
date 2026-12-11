@@ -10,7 +10,18 @@ const HOSTS = [
   [/(^|\.)youtube\.com$|^youtu\.be$/, 'youtube', 'YouTube'],
   [/(^|\.)tiktok\.com$/, 'tiktok', 'TikTok'],
 ];
-const INVALID = 'Paste a link to a YouTube or TikTok video.';
+// Every other site goes to yt-dlp as it is (platform 'other'); the badge names these, else shows the domain.
+const NAMES = { 'facebook.com': 'Facebook', 'fb.watch': 'Facebook', 'instagram.com': 'Instagram', 'x.com': 'X', 'twitter.com': 'X', 'rumble.com': 'Rumble', 'odysee.com': 'Odysee', 'soundcloud.com': 'SoundCloud', 'audiomack.com': 'Audiomack' };
+const INVALID = 'Paste a full link to a video, post, playlist or channel.';
+
+// The first link in a text, without the punctuation after it ("(https://…)." or "https://…!"); a ")" stays
+// when it closes a "(" in the link.
+function firstLink(text) {
+  let url = text.match(/https?:\/\/\S+/i)?.[0] || '';
+  const count = (c) => url.split(c).length - 1;
+  while (/[.,;:!?'"’”>\]}]$/.test(url) || (url.endsWith(')') && count('(') < count(')'))) url = url.slice(0, -1);
+  return url;
+}
 
 // Returns null for empty input, { error } for a bad link, or { url, platform, name }.
 export function detect(text) {
@@ -22,8 +33,14 @@ export function detect(text) {
   } catch {
     return { error: true };
   }
-  const hit = HOSTS.find(([re]) => re.test(u.hostname.toLowerCase()));
-  return hit && u.pathname.length > 1 ? { url: u.href, platform: hit[1], name: hit[2] } : { error: true };
+  const host = u.hostname.toLowerCase();
+  const hit = HOSTS.find(([re]) => re.test(host));
+  if (hit) return u.pathname.length > 1 ? { url: u.href, platform: hit[1], name: hit[2] } : { error: true };
+  // Another site: a real domain with something after it (a bare home page holds no video).
+  if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) || (u.pathname.length < 2 && !u.search)) return { error: true };
+  const domain = host.replace(/^(www|m|mobile|on)\./, '');
+  const known = Object.keys(NAMES).find((d) => domain === d || domain.endsWith(`.${d}`));
+  return { url: u.href, platform: 'other', name: known ? NAMES[known] : domain };
 }
 
 // `update`: offered instead of a plain retry when an engine update may fix the error.
@@ -81,7 +98,7 @@ export function init({ onChange, onSubmit }) {
   // shared from another app, the Paste button, a paste); on desktop it keeps focus (Enter downloads).
   const touch = document.documentElement.dataset.platform === 'android';
   const fill = (text) => {
-    input.value = (text.match(/https?:\/\/\S+/i)?.[0] || text).trim();
+    input.value = (firstLink(text) || text).trim();
     check({ now: true, showError: true });
     if (touch) input.blur();
     else input.focus();

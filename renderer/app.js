@@ -16,6 +16,7 @@ import * as playlist from './components/playlist-list.js';
 import { confirmDuplicate } from './components/duplicate-dialog.js';
 import * as shortcuts from './components/shortcuts.js';
 import * as speed from './components/speed-picker.js';
+import * as muteOption from './components/mute-option.js';
 import * as prefsToggles from './components/prefs-toggles.js';
 import * as soundSettings from './components/sound-settings.js';
 import * as sizeEstimate from './components/size-estimate.js';
@@ -50,12 +51,13 @@ const isSound = () => info?.kind === 'sound'; // a TikTok sound page, as its MP3
 const ownOptions = () => isSlideshow() || isSound(); // these replace the video controls
 let soundPage = null; // the loaded TikTok sound page; `info` is it or, while browsing, its videos
 // What gets saved: 'mp4', 'mp3', 'image' (thumbnail only) or 'slideshow' (a photo post's images).
-// History and duplicate checks use it too.
-const kind = () => (isSound() ? 'mp3' : isSlideshow() ? { images: slideshow.ext() ? 'image' : 'slideshow', video: 'mp4', mp3: 'mp3' }[slideshow.get()] : format.get());
+// History and duplicate checks use it too. One picked video of a carousel is an MP4.
+const kind = () => (isSound() ? 'mp3' : isSlideshow() ? { images: { '': 'slideshow', mp4: 'mp4' }[slideshow.ext()] || 'image', video: 'mp4', mp3: 'mp3' }[slideshow.get()] : format.get());
 const thumbOnly = () => format.get() === 'image' && !ownOptions();
 const ext = () => (format.get() === 'image' ? imageFormat.get() : format.get());
-// TikTok playlists and profiles may hold photo posts: Images or Video for them (with Video (MP4)).
-const tiktokList = () => isPlaylist() && info.platform === 'tiktok';
+// TikTok playlists and profiles, and Instagram profiles (`photos`), may hold photo posts: Images or Video
+// for them (with Video (MP4)).
+const photoList = () => isPlaylist() && (info.platform === 'tiktok' || !!info.photos);
 const noSlides = () => isSlideshow() && slideshow.get() !== 'mp3' && slidePicker.picked()?.length === 0;
 
 // The link and every option of the download the form describes now: the same key as a running or
@@ -64,7 +66,7 @@ function formKey() {
   if (!info) return '';
   const clipText = $('clip-on').checked ? [$('clip-start').value, $('clip-end').value] : null;
   const ids = isPlaylist() ? playlist.selected().map((v) => v.id) : null;
-  return JSON.stringify([link.url, kind(), format.get(), quality.get(), imageFormat.get(), slideshow.get(), slideshow.getSeconds(), slidePicker.picked(), ids, clipText, subs.read(), speed.get(), fileName.get()]);
+  return JSON.stringify([link.url, kind(), format.get(), quality.get(), imageFormat.get(), slideshow.get(), slideshow.getSeconds(), slideshow.readTimes(), slidePicker.picked(), ids, clipText, subs.read(), speed.get(), muteOption.get(), fileName.get()]);
 }
 
 // The button says what will be saved: "Download MP4 · 1080p · ~45 MB", "Download 12 videos as MP3".
@@ -87,9 +89,10 @@ function setButton(state) {
   else if (isSlideshow()) {
     const mode = slideshow.get();
     idle = noSlides() ? 'Select images to download' : slideshow.label();
-    if (mode !== 'mp3' && !noSlides()) detail = [quality.label(), mode === 'images' ? img : ''].filter(Boolean).join(' · ');
+    if (mode !== 'mp3' && !noSlides()) detail = [quality.label(), mode === 'images' && slideshow.ext() !== 'mp4' ? img : ''].filter(Boolean).join(' · ');
   } else if (isPlaylist()) {
-    idle = !selected ? 'Select videos to download' : f === 'image' ? `Download ${selected} thumbnail${selected === 1 ? '' : 's'}` : `Download ${selected} video${selected === 1 ? '' : 's'} as ${name}`;
+    const noun = info.noun || (info.audioOnly ? 'track' : 'video'); // a music site's list, an Instagram profile's posts
+    idle = !selected ? `Select ${noun}s to download` : f === 'image' ? `Download ${selected} thumbnail${selected === 1 ? '' : 's'}` : `Download ${selected} ${noun}${selected === 1 ? '' : 's'} as ${name}`;
     if (selected) detail = f === 'mp4' ? quality.label() : f === 'image' ? img : '';
   } else if (f === 'image') {
     idle = 'Download thumbnail';
@@ -122,7 +125,7 @@ async function updateAndRetry(again) {
   urlInput.setError('');
   progress.hide();
   setButton('updating');
-  await api.updateEngine();
+  await api.updateEngine().catch(() => {}); // a failed update still retries, which then says what is wrong
   again();
 }
 
@@ -137,28 +140,32 @@ function setFormat(value) {
 
 // Slideshows (Images, Video, Sound only; HD or Normal; picked slides) and sound pages (MP3) swap the
 // video controls for their own options; anything else gets them back. More options holds speed,
-// subtitles and clip for videos, seconds per slide for slideshow videos, and JPG or PNG whenever images are saved.
+// subtitles and clip for videos, seconds per slide (default and specific slides) for slideshow videos,
+// Remove sound whenever a video is saved, and JPG or PNG whenever images are saved.
 function showOptions() {
   const own = ownOptions();
   const f = format.get();
   const mode = slideshow.get();
-  const listSlides = tiktokList() && f === 'mp4';
+  const listSlides = photoList() && f === 'mp4';
   const noVideo = own || f === 'image';
   // A thumbnail, slideshow images or photo posts in a list as images (a channel's picture and banner are always PNG).
   const images = isSlideshow() ? mode === 'images' : !isSound() && (f === 'image' || (listSlides && mode === 'images'));
+  const savesVideo = isSlideshow() ? mode === 'video' : !own && f === 'mp4'; // Remove sound applies
   $('format').hidden = own;
-  for (const id of ['speed-section', 'video-extras']) $(id).hidden = noVideo;
+  $('speed-section').hidden = noVideo;
+  $('video-extras').hidden = noVideo && !savesVideo; // a slideshow video: only Remove sound in it
   quality.setHidden(isSlideshow() ? mode === 'mp3' : own || f !== 'mp4');
   imageFormat.setHidden(!images);
+  muteOption.setHidden(!savesVideo); // before the slideshow hint, which says whether there is sound
   slideshow.setHidden(!isSlideshow() && !listSlides); // first: it shows or hides "Seconds per slide"
-  moreOptions.setHidden(noVideo && !images && !slideshow.secondsShown());
+  moreOptions.setHidden(noVideo && !images && !savesVideo && !slideshow.secondsShown());
   slidePicker.setHidden(mode === 'mp3');
   fileName.setExtension(isSlideshow() ? slideshow.ext() : isSound() ? 'mp3' : ext());
 }
 
 // New info: its slideshow choices and slides, then the options that apply.
 function setControls() {
-  slideshow.show(isSlideshow() ? info : tiktokList() ? { list: true } : null);
+  slideshow.show(isSlideshow() ? info : photoList() ? { list: true, photos: !!info.photos } : null);
   slidePicker.show(isSlideshow() ? info : null);
   showOptions();
 }
@@ -173,6 +180,7 @@ function clearShown(platform) {
   fileName.reset();
   clip.reset();
   subs.reset();
+  muteOption.reset();
   playlist.hide();
   channelImages.show(null);
   setControls();
@@ -215,6 +223,7 @@ async function load(d) {
 // Shows the fetched info: a video, playlist, slideshow, or sound page (its MP3, or its videos).
 function present() {
   preview.show(info);
+  if (format.setAudioOnly(!!info.audioOnly)) subs.setFormat(format.get()); // a song or podcast: MP3
   if (isPlaylist()) {
     // Same format, quality, subtitle and thumbnail choices for every item; no clip or custom name.
     fileName.reset('', true);
@@ -224,7 +233,7 @@ function present() {
     channelImages.show(info); // channels and profiles only
   } else if (ownOptions()) {
     fileName.reset(info.title);
-    if (isSlideshow()) quality.setAll('tiktok'); // HD or Normal for its images and video
+    if (isSlideshow()) quality.setAll(info.platform === 'tiktok' ? 'tiktok' : 'slides'); // HD or Normal for its images and video
   } else {
     fileName.reset(info.title);
     clip.reset(info.duration);
@@ -252,11 +261,11 @@ function startBatch() {
   if (!items.length) return;
   const image = thumbOnly();
   const f = format.get();
-  // Photo posts in TikTok lists: as images or a video with Video (MP4); with Thumbnail their images, with MP3 their sound.
-  const slides = tiktokList() && f === 'mp4' ? { slideshow: slideshow.get(), seconds: slideshow.getSeconds() } : {};
+  // Photo posts in TikTok and Instagram lists: as images or a video with Video (MP4); with Thumbnail their images, with MP3 their sound.
+  const slides = photoList() && f === 'mp4' ? { slideshow: slideshow.get(), seconds: slideshow.getSeconds() } : {};
   const opts = image
     ? { name: '', format: 'image', imageFormat: imageFormat.get() }
-    : { quality: quality.get(), name: '', format: f, clip: null, subs: subs.read(), speed: speed.get(), imageFormat: imageFormat.get(), ...slides };
+    : { quality: quality.get(), name: '', format: f, clip: null, subs: subs.read(), speed: speed.get(), mute: muteOption.get(), imageFormat: imageFormat.get(), ...slides };
   runner.submit(job(() => api.downloadBatch(items, opts), { batch: { ids: items.map((v) => v.id) } }));
 }
 
@@ -278,16 +287,18 @@ async function start() {
   const image = thumbOnly();
   const c = image || ownOptions() ? { clip: null } : clip.read();
   if (c.error) return clip.focus();
+  const t = slideshow.readTimes(); // [] unless a slideshow video's box has some
+  if (t.error) return slideshow.focusTimes();
   const [dup] = await api.downloaded([info.id], kind());
   if (dup && !(await confirmDuplicate(dup))) return;
   const mode = slideshow.get();
   const opts = isSlideshow()
-    ? { slideshow: mode, seconds: slideshow.getSeconds(), name: fileName.get(), format: kind(), quality: quality.get(), imageFormat: imageFormat.get(), pick: mode === 'mp3' ? null : slidePicker.picked() }
+    ? { slideshow: mode, seconds: slideshow.getSeconds(), times: t.times, mute: muteOption.get(), name: fileName.get(), format: kind(), quality: quality.get(), imageFormat: imageFormat.get(), pick: mode === 'mp3' ? null : slidePicker.picked() }
     : isSound()
     ? { name: fileName.get(), format: 'mp3' }
     : image
       ? { name: fileName.get(), format: 'image', imageFormat: imageFormat.get() }
-      : { quality: quality.get(), name: fileName.get(), format: format.get(), clip: c.clip, subs: subs.read(), speed: speed.get() };
+      : { quality: quality.get(), name: fileName.get(), format: format.get(), clip: c.clip, subs: subs.read(), speed: speed.get(), mute: muteOption.get() };
   const url = link.url;
   runner.submit(job(() => api.download(url, opts)));
 }
@@ -312,10 +323,11 @@ const slideChanged = () => {
   showOptions(); // also redoes the slideshow hint
   refresh();
 };
-slideshow.init(prefs, slideChanged, () => ({ count: slidePicker.picked()?.length ?? null, quality: quality.get(), image: imageFormat.get() }));
+slideshow.init(prefs, slideChanged, () => ({ count: slidePicker.picked()?.length ?? null, picked: slidePicker.picked(), quality: quality.get(), image: imageFormat.get(), mute: muteOption.get() }));
 slidePicker.init(slideChanged);
 imageFormat.init(prefs, slideChanged);
 $('quality-options').addEventListener('change', () => slideshow.update());
+$('mute').addEventListener('change', () => slideshow.update());
 soundChoice.init(setSoundMode);
 channelImages.init((which) => {
   const url = link.url;
@@ -338,7 +350,10 @@ recovery.init(await api.savedQueue(), {
 runner.init({
   prefs,
   shownKey: formKey,
-  onStart: (j) => j.batch && playlist.startBatch(j.batch.ids),
+  onStart: (j) => {
+    playlist.startBatch(j.batch?.ids || []); // a resumed saved queue marks no rows of the list shown
+    if (j.batch) recovery.hide(); // a new playlist download replaces the queue saved before a crash
+  },
   onSettled: () => setButton(info ? 'ready' : link ? 'loading' : 'idle'),
   onUpdate: updateAndRetry,
 });
@@ -373,6 +388,8 @@ for (const id of ['more-options', 'filename-section']) {
   $(id).addEventListener('input', refresh);
 }
 speed.init(subs.setSpeed);
+// A clip from later in the video gets no subtitles (their times are the whole video's).
+for (const type of ['change', 'input']) $('clip-section').addEventListener(type, () => subs.setClip($('clip-on').checked && clip.range().start !== 0));
 shortcuts.init({ onDownload: start });
 button.addEventListener('click', start);
 $('filename').addEventListener('keydown', (e) => e.key === 'Enter' && start());

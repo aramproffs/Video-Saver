@@ -39,7 +39,9 @@ async function run(items, opts, send, from = {}) {
       while (r.paused && !batch.cancelled) {
         send({ paused: true, batch: tag('paused') });
         if ((await new Promise((resolve) => (batch.wake = resolve))) === 'cancel') break;
-        r = await jobs.run(store.find(entry.id), itemSend);
+        // Cleared from the history while paused: skipped, and the list goes on.
+        const paused = store.find(entry.id);
+        r = paused ? await jobs.run(paused, itemSend) : { ok: false, error: 'This download is no longer in the list.' };
       }
       if (r.paused) {
         jobs.discard(entry.id); // canceled while paused
@@ -51,7 +53,7 @@ async function run(items, opts, send, from = {}) {
         file = r.result?.file || file;
         send({ batch: tag('done') });
       } else {
-        store.remove(entry.id);
+        jobs.discard(entry.id); // with its partial files, which nothing would continue
         skipped.push({ title: item.title, reason: r.error });
         send({ batch: tag('skipped', { reason: r.error }) });
       }
@@ -72,8 +74,10 @@ function restore(send) {
   return run(q.items, q.opts, send, q);
 }
 
-// Drops the saved queue and the half-downloaded item's .part files.
+// Drops the saved queue and the half-downloaded item's .part files. While a playlist runs, the saved queue is
+// that one's (it replaced the old one): nothing is dropped.
 function discardSaved() {
+  if (batch) return store.list();
   const q = queue.get();
   if (q?.entryId) jobs.discard(q.entryId);
   queue.clear();

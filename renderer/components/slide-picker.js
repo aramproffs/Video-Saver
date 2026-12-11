@@ -10,10 +10,11 @@ const range = $('slides-range');
 const msg = $('slides-msg');
 let inputs = [];
 let hidden = false;
+let noun = 'images'; // 'items' for a carousel with videos
 let onChange = () => {};
 
 function updateCount() {
-  count.textContent = `${picked().length} of ${inputs.length} images selected`;
+  count.textContent = `${picked().length} of ${inputs.length} ${noun} selected`;
   onChange();
 }
 
@@ -29,15 +30,19 @@ export function init(handler) {
   onChange = handler;
 }
 
-// info: a slideshow with its slide links (images); null or a one-image post shows no grid.
+// info: a slideshow with its slide links (images; a carousel's videos show their picture, marked
+// "Video" by number); null or a one-image post shows no grid.
 export function show(info) {
   const urls = info?.images?.length > 1 ? info.images : [];
+  const videos = info?.videos || [];
+  noun = videos.length ? 'items' : 'images';
   inputs = urls.map(() => h('input', { type: 'checkbox', checked: true }));
   grid.replaceChildren(
     ...urls.map((src, i) => {
       const img = h('img', { src, alt: '', loading: 'lazy' });
       img.addEventListener('error', () => (img.style.visibility = 'hidden'));
-      return h('li', {}, h('label', { className: 'slide', title: `Image ${i + 1}` }, inputs[i], img, h('span', { className: 'slide-number', textContent: String(i + 1) })));
+      const name = `${videos.includes(i) ? 'Video' : 'Image'} ${i + 1}`;
+      return h('li', {}, h('label', { className: 'slide', title: name }, inputs[i], img, h('span', { className: 'slide-number', textContent: videos.includes(i) ? name : String(i + 1) })));
     })
   );
   for (const x of inputs) x.addEventListener('change', updateCount);

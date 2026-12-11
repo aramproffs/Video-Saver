@@ -94,7 +94,7 @@ export function update({ percent: p, speed, eta, stage: s }) {
   if (p != null) setPercent(p);
   stats.textContent = finishing ? '' : [speed ? `${formatBytes(speed)}/s` : '', formatEta(eta)].filter(Boolean).join(', ');
   pauseButton.disabled = cancelButton.disabled = finishing;
-  if (s.endsWith('Changing speed')) pauseButton.disabled = true; // ffmpeg re-encode: cancel only
+  if (s.endsWith('Changing speed') || s.endsWith('Removing sound')) pauseButton.disabled = true; // ffmpeg after the download: cancel only
 }
 
 export function showPaused(onResume, onDiscard) {
@@ -109,14 +109,14 @@ export function showPaused(onResume, onDiscard) {
 
 // A finished download: what was saved, its file name and picture, Open first. final: see showResult;
 // it also offers "New link".
-export function done({ file, format, quality, note, clip, size }, { thumb = '', final = false } = {}) {
-  const what = clip ? 'clip' : 'video';
+export function done({ file, format, quality, note, clip, size, muted }, { thumb = '', final = false } = {}) {
+  const what = `${clip ? 'clip' : 'video'}${muted ? ' without sound' : ''}`;
   const mb = size ? ` (${formatBytes(size)})` : '';
   const text =
     format === 'image' ? `Saved ${quality && quality !== 'Image' ? quality.toLowerCase() : 'thumbnail'}${mb}.` // story, photo, profile picture, banner
     : format === 'slideshow' ? `Saved ${quality}${mb}.` // "Saved 9 images"
     : format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${mb}.`
-    : `Saved ${['Slideshow', 'Story', 'Photo'].includes(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
+    : `Saved ${['Slideshow', 'Story', 'Photo', 'Post'].includes(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
   const buttons = [
     ['Open', () => window.api.openFile(file), final ? 'primary' : 'secondary'],
     ['Show in folder', () => window.api.showFile(file)],

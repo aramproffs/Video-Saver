@@ -29,12 +29,14 @@ export function read() {
   if (!on.checked) return { clip: null };
   const { start: s, end: e } = range();
   let error = '';
-  if (s == null || e == null) error = 'Use mm:ss or hh:mm:ss, for example 1:05.';
+  if (s == null || (e == null && end.value.trim())) error = 'Use mm:ss or hh:mm:ss, for example 1:05.';
+  else if (e == null) error = 'Enter an end time: the length of this video is not known.';
   else if (s >= e) error = 'Start must be before end.';
-  else if (duration && e > duration) error = `End must be within the video (${formatDuration(duration)}).`;
+  // The length shows rounded ("0:15" for 14.6 s), so that end is fine; the cut stops at the end anyway.
+  else if (duration && e > Math.ceil(duration)) error = `End must be within the video (${formatDuration(duration)}).`;
   showError(error);
   if (error) return { error };
-  return { clip: s === 0 && e === duration ? null : { start: s, end: e } }; // the whole video needs no cutting
+  return { clip: s === 0 && duration && e >= duration ? null : { start: s, end: e } }; // the whole video needs no cutting
 }
 
 // Shown only once a single video's info is loaded.
@@ -53,7 +55,9 @@ export function setDisabled(disabled) {
   on.disabled = start.disabled = end.disabled = disabled;
 }
 
+// The fields sit in "More options", which opens, so a Download that stopped at them shows why.
 export function focus() {
+  section.closest('details').open = true;
   (range().start == null ? start : end).focus();
 }
 

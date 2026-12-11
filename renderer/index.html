@@ -126,7 +126,7 @@
 
       <section class="settings-section" aria-labelledby="cookie-title">
         <h3 class="settings-title" id="cookie-title">Sign-in cookies</h3>
-        <p class="hint">For private stories and private or age-restricted videos. Only TikTok and YouTube cookies are kept, on this device.</p>
+        <p class="hint">For private stories, private or age-restricted videos and posts that need a sign-in. Only YouTube, TikTok, Instagram, Facebook and X cookies are kept, on this device.</p>
         <div class="cookie-state">
           <p class="cookie-status" id="cookie-status" aria-live="polite"></p>
           <div class="setting-actions" id="cookie-actions" hidden>
@@ -163,7 +163,7 @@
             <button class="btn btn-secondary" id="cookie-file-btn" type="button"><span class="spinner" aria-hidden="true"></span><span>Import from file (cookies.txt)</span></button>
             <span class="help">
               <button class="help-btn" id="cookie-file-help-btn" type="button" aria-label="Where a cookies.txt file comes from" aria-describedby="cookie-file-help">?</button>
-              <span class="help-tip" id="cookie-file-help" role="tooltip">A cookies.txt file is made on a computer (PC): sign in to TikTok or YouTube in a browser there, then export the file with a cookies.txt browser extension. For a phone, copy the file over and import it here.</span>
+              <span class="help-tip" id="cookie-file-help" role="tooltip">A cookies.txt file is made on a computer (PC): sign in to the site in a browser there, then export the file with a cookies.txt browser extension. For a phone, copy the file over and import it here.</span>
             </span>
           </div>
         </div>
@@ -201,7 +201,7 @@
       <div class="url-row">
         <div class="input-wrap">
           <input class="input input-lg" id="url" type="text" inputmode="url" autofocus spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off"
-            placeholder="Paste a YouTube or TikTok link" aria-describedby="url-msg url-hint">
+            placeholder="Paste a link" aria-describedby="url-msg url-hint">
           <button class="btn btn-ghost btn-icon input-clear" id="url-clear" type="button" aria-label="Clear link" hidden>
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6l-12 12"/><path d="M6 6l12 12"/></svg>
           </button>
@@ -210,7 +210,7 @@
       </div>
       <div class="field-msg" id="url-msg" role="alert"></div>
       <!-- What can be pasted; shown until a link has loaded -->
-      <p class="hint url-hint" id="url-hint"><span>YouTube: videos, Shorts, playlists and channels</span><span>TikTok: videos, photo posts, sounds, stories, playlists and profiles</span></p>
+      <p class="hint url-hint" id="url-hint"><span class="url-hint-lead">Save videos and audio in HD, without watermarks</span><span>YouTube: videos, Shorts, playlists and channels</span><span>TikTok: videos, photo posts, sounds, stories, playlists and profiles</span><span>Facebook, Instagram, X (Twitter) and others</span></p>
     </section>
 
     <section class="preview" id="preview" hidden aria-live="polite">
@@ -247,6 +247,7 @@
         <label class="segment"><input type="radio" name="format" value="mp3"><span>Audio (MP3)</span></label>
         <label class="segment"><input type="radio" name="format" value="image"><span>Thumbnail</span></label>
       </div>
+      <p class="hint" id="format-hint" aria-live="polite"></p>
     </fieldset>
 
     <fieldset class="field group-start needs-info" id="slideshow" hidden>
@@ -285,6 +286,18 @@
       </select>
     </div>
 
+    <div class="field" id="slide-times-section" hidden>
+      <label class="label" for="slide-times">Seconds for specific slides</label>
+      <div class="slide-times-row">
+        <input class="input" id="slide-times" type="text" placeholder="e.g. 3-7 4s, 9 2s" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="slide-times-msg">
+        <span class="help">
+          <button class="help-btn" id="slide-times-btn" type="button" aria-label="How to set seconds for specific slides" aria-describedby="slide-times-help">?</button>
+          <span class="help-tip" id="slide-times-help" role="tooltip">Type slide numbers and seconds, then press Enter: 3-7 4s shows slides 3 to 7 for 4 seconds each. Combine them with commas: 1 5s, 3-7 4s. Slides you do not list use Seconds per slide.</span>
+        </span>
+      </div>
+      <div class="field-msg" id="slide-times-msg" role="alert"></div>
+    </div>
+
     <div class="field" id="speed-section">
       <label class="label" for="speed">Playback speed</label>
       <select class="input" id="speed" aria-describedby="speed-hint">
@@ -299,6 +312,10 @@
     </div>
 
     <div class="options" id="video-extras">
+    <section class="field" id="mute-section" hidden>
+      <label class="check"><input type="checkbox" id="mute"><span>Remove sound</span></label>
+    </section>
+
     <section class="field" id="subs-section" hidden>
       <label class="check"><input type="checkbox" id="subs-on" aria-describedby="subs-hint"><span>Download subtitles</span></label>
       <div class="subs-fields" id="subs-fields" hidden>

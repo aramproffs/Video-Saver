@@ -18,8 +18,10 @@ function runFfmpeg(args, { tmp, file, seconds, onProgress = () => {}, error }) {
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0 && !cancelled) {
-        fs.renameSync(tmp, file);
-        return resolve(file);
+        try {
+          fs.renameSync(tmp, file);
+          return resolve(file);
+        } catch {} // the file is open elsewhere: a failure, not an uncaught error that leaves the download hanging
       }
       fs.rmSync(tmp, { force: true });
       reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : new Error(error));

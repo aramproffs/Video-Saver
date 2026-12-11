@@ -144,7 +144,13 @@ export function setStatus({ index, status, reason }, percent) {
   r.meta.textContent = text;
   r.meta.title = reason || '';
   r.meta.className = `playlist-meta is-${status}`;
-  if (status === 'downloading' && percent == null) r.li.scrollIntoView({ block: 'nearest' });
+  // The row comes into view inside the list only: the page stays where the user is reading.
+  if (status === 'downloading' && percent == null) {
+    const box = list.getBoundingClientRect();
+    const at = r.li.getBoundingClientRect();
+    if (at.top < box.top) list.scrollTop += at.top - box.top;
+    else if (at.bottom > box.bottom) list.scrollTop += at.bottom - box.bottom;
+  }
 }
 
 // "Select all" picks the rows listed so far. When the list has more, it then offers the rest, as mail
@@ -187,8 +193,10 @@ range.addEventListener('change', async () => {
   const ranges = text ? parseRange(text) : null;
   rangeMsg.textContent = text && !ranges ? RANGE_ERROR : '';
   if (!ranges) return;
+  const asked = shown;
   const last = Math.max(...ranges.map(([, to]) => to));
   while (rows.length < last && !more.hidden && !locked && (await loadMore()).length);
+  if (asked !== shown) return; // another link was loaded meanwhile
   rows.forEach((r, i) => (r.input.checked = inRange(ranges, i + 1)));
   updateCount();
 });
