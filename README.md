@@ -58,9 +58,9 @@ is not code signed, so Windows SmartScreen may warn the first time: choose "More
 downloaded file. Android asks to allow installing apps from your browser or file manager; Play
 Protect may say the app is unknown ("More details", then "Install anyway").
 
-The apps check this page's releases for updates: Windows installs the new version when the app
-closes, Android shows "Update available" and asks before installing, the Mac app says when a new
-version is out (download it and replace the old one in Applications).
+The apps check this page's releases for updates and ask at every start while a new version is out
+("Update available"): Windows and Android download and install it, the Mac app opens this page
+(download it and replace the old one in Applications).
 
 ## What it does
 

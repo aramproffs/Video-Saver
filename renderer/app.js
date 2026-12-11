@@ -34,6 +34,7 @@ import * as cookieSettings from './components/cookie-settings.js';
 import { thumbSrc } from './components/history-row.js';
 import * as runner from './runner.js';
 import * as queue from './components/queue.js';
+import * as updatePrompt from './components/update-prompt.js';
 import { clearFieldErrors } from './lib/field-errors.js';
 const api = window.api;
 const appRoot = $('app');
@@ -354,7 +355,10 @@ runner.init({
     playlist.startBatch(j.batch?.ids || []); // a resumed saved queue marks no rows of the list shown
     if (j.batch) recovery.hide(); // a new playlist download replaces the queue saved before a crash
   },
-  onSettled: () => setButton(info ? 'ready' : link ? 'loading' : 'idle'),
+  onSettled: () => {
+    setButton(info ? 'ready' : link ? 'loading' : 'idle');
+    updatePrompt.check(); // it waits for the downloads to end
+  },
   onUpdate: updateAndRetry,
 });
 progress.init({ onNewLink: urlInput.clear });
@@ -395,3 +399,4 @@ button.addEventListener('click', start);
 $('filename').addEventListener('keydown', (e) => e.key === 'Enter' && start());
 startupCheck.done();
 api.selfCheck().then(startupCheck.show);
+updatePrompt.init(() => runner.current() || queue.count() > 0);

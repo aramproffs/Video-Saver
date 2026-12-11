@@ -5,13 +5,15 @@ name; the app is now called Media Saver); nothing secret is inside them, the rep
 releases are public.
 
 - Windows (0.2.0 and later) checks at start and every 6 hours; a newer release downloads in the
-  background and installs when the app quits.
-- Mac checks the same way but only says a newer version is out (notification, and Settings > About
-  with Download): macOS installs updates by itself only for apps signed with an Apple Developer ID
-  (paid Apple Developer Program), and this build is not.
-- Android (0.2.0 and later) checks at start and offers "Update available"; it downloads the APK for
-  the phone's CPU and Android's installer asks to confirm. The APKs must be signed with the release
-  keystore (see ANDROID.md), otherwise Android refuses the update.
+  background. Up to 1.0.0 it installs when the app quits; later versions ask at every start like
+  Android ("Update available": Update restarts into it, Not now installs nothing).
+- Mac checks the same way but only says a newer version is out (the same pop-up after 1.0.0, a
+  notification before, and Settings > About with Download): macOS installs updates by itself only
+  for apps signed with an Apple Developer ID (paid Apple Developer Program), and this build is not.
+- Android (0.2.0 and later) checks at start and offers "Update available" (after 1.0.0 at every
+  start; up to 1.0.0 "Not now" skipped 3 days); it downloads the APK for the phone's CPU and
+  Android's installer asks to confirm. The APKs must be signed with the release keystore (see
+  ANDROID.md), otherwise Android refuses the update.
 
 One release holds all three: the Windows and Mac files below plus the three release APKs from
 `npm run android:release` (`dist/android/media-saver-<version>-{arm64-v8a,armeabi-v7a,universal}-release.apk`).

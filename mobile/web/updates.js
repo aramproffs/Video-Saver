@@ -1,19 +1,16 @@
 // Android app updates from the GitHub releases (VideoUpdatePlugin.kt; the desktop app has
-// main/updater.js). Checked once per launch; "Not now" waits 3 days before asking again.
+// main/updater.js). Checked once per launch; after "Not now" the next launch asks again.
 // "Update" downloads the APK in the app, then Android's installer asks to confirm.
 import { registerPlugin } from '@capacitor/core';
 import { explain } from './background.js';
 
 const VideoUpdate = registerPlugin('VideoUpdate');
-const SNOOZE = 3 * 24 * 60 * 60 * 1000;
 
 export async function checkForUpdate() {
-  if (Date.now() < Number(localStorage.getItem('update-snoozed-until') || 0)) return;
   const u = await VideoUpdate.check().catch(() => null); // offline or no release: ask next launch
   if (!u?.available) return;
   const yes = await explain('Update available', `Media Saver ${u.version} is available (you have ${u.current}). Download and install it now?`, 'Update');
-  if (!yes) return localStorage.setItem('update-snoozed-until', String(Date.now() + SNOOZE));
-  await download();
+  if (yes) await download();
 }
 
 // A small dialog with the download progress; on failure it says so and can be closed.

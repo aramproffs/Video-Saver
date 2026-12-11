@@ -1,17 +1,17 @@
-const { app, shell, Notification } = require('electron');
+const { app, shell } = require('electron');
 const appWindow = require('./app-window');
 
 // Installed builds check GitHub Releases (build.publish in package.json) at start and every 6 hours.
-// A newer version downloads in the background (checked against its sha512 in latest.yml) and
-// installs when the app quits; Windows shows a notification when it is ready. No token is needed:
-// the releases are public. Settings > About shows the state and can restart to install at once.
+// A newer version downloads in the background (checked against its sha512 in latest.yml) and installs
+// only when asked, like Android: the pop-up at every launch (renderer/components/update-prompt.js) or
+// Settings > About, which show the state and restart to install it. No token is needed: the releases
+// are public.
 // macOS installs updates only for apps signed with an Apple Developer ID, which the Mac build is not
-// (ad-hoc signed): there a newer version is announced (notification, Settings > About) and downloaded by hand.
+// (ad-hoc signed): there a newer version is announced (the same pop-up, Settings > About) and downloaded by hand.
 const manual = process.platform === 'darwin';
 const download = () => shell.openExternal('https://github.com/aramproffs/Video-Saver/releases/latest');
 let state = { status: app.isPackaged ? 'idle' : 'dev' };
 let updater = null;
-let notice = null; // kept, so its click still arrives
 
 function set(patch) {
   state = { ...state, ...patch };
@@ -24,22 +24,18 @@ function start() {
   const { autoUpdater } = require('electron-updater');
   updater = autoUpdater;
   autoUpdater.autoDownload = !manual;
+  autoUpdater.autoInstallOnAppQuit = false; // like Android: after "Not now" nothing installs, the next launch asks again
   autoUpdater.on('checking-for-update', () => state.status !== 'ready' && set({ status: 'checking' }));
   autoUpdater.on('update-not-available', () => set({ status: 'latest' }));
   autoUpdater.on('update-available', (info) => {
     if (!manual) return set({ status: 'downloading', version: info.version, percent: 0 });
-    if (state.version !== info.version && Notification.isSupported()) {
-      notice = new Notification({ title: `Media Saver ${info.version} is available`, body: 'Click to download it.' });
-      notice.on('click', download);
-      notice.show();
-    }
     set({ status: 'available', version: info.version });
   });
   autoUpdater.on('download-progress', (p) => Math.round(p.percent) !== state.percent && set({ status: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (info) => set({ status: 'ready', version: info.version }));
   // Offline or no release yet: try again at the next check.
   autoUpdater.on('error', () => state.status !== 'ready' && set({ status: 'idle' }));
-  const check = () => autoUpdater.checkForUpdatesAndNotify().catch(() => {});
+  const check = () => autoUpdater.checkForUpdates().catch(() => {}); // no system notification: the pop-up asks
   check();
   setInterval(check, 6 * 60 * 60 * 1000);
 }
