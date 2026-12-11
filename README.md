@@ -13,17 +13,17 @@ Then follow the [install steps](#install) below.
 
 | Your device | Download |
 | --- | --- |
-| Windows PC | **[Download for Windows](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-Setup-0.9.0.exe)** |
-| Mac with an Apple M chip (M1, M2, M3…) | **[Download for Mac (M chip)](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-arm64.dmg)** |
-| Mac with an Intel chip | **[Download for Mac (Intel)](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/Media-Saver-0.9.0-x64.dmg)** |
-| Android phone or tablet | **[Download for Android](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-universal-release.apk)** |
+| Windows PC | **[Download for Windows](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/Media-Saver-Setup-1.0.0.exe)** |
+| Mac with an Apple M chip (M1, M2, M3…) | **[Download for Mac (M chip)](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/Media-Saver-1.0.0-arm64.dmg)** |
+| Mac with an Intel chip | **[Download for Mac (Intel)](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/Media-Saver-1.0.0-x64.dmg)** |
+| Android phone or tablet | **[Download for Android](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/media-saver-1.0.0-universal-release.apk)** |
 
 **Which Mac do I have?** Click the Apple menu (top left of the screen) > **About This Mac**.
 "Chip: Apple M…" means an M chip; "Processor: Intel…" means Intel.
 
-This is version 0.9.0. Want a smaller Android file?
-[Most phones from 2017 on](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-arm64-v8a-release.apk)
-or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/download/v0.9.0/media-saver-0.9.0-armeabi-v7a-release.apk)
+This is version 1.0.0. Want a smaller Android file?
+[Most phones from 2017 on](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/media-saver-1.0.0-arm64-v8a-release.apk)
+or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/download/v1.0.0/media-saver-1.0.0-armeabi-v7a-release.apk)
 (**Download for Android** works on both). Older versions and release notes:
 [all releases](https://github.com/aramproffs/Video-Saver/releases).
 
