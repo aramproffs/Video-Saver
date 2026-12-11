@@ -1,7 +1,7 @@
 # Media Saver
 
 Download videos as MP4 or MP3 from YouTube, TikTok, Facebook, Instagram, X (Twitter) and
-most other sites, plus TikTok slideshows, stories and sounds, on Windows, Mac and Android. (Formerly
+other sites, plus TikTok slideshows, stories and sounds, on Windows, Mac and Android. (Formerly
 Video Saver.) No account, no ads, no
 tracking: the app talks only to the video site, and to GitHub for updates (of the app and its
 download engine).
@@ -66,7 +66,7 @@ version is out (download it and replace the old one in Applications).
 
 - Paste a link (or share it to the app on Android) and pick MP4 or MP3
 - Works with YouTube and TikTok, and with the other sites its download engine ([yt-dlp](https://github.com/yt-dlp/yt-dlp))
-  reads: Facebook, Instagram, X (Twitter), Odysee and many more; audio-only links are saved as
+  reads: Facebook, Instagram, X (Twitter), Odysee and others; audio-only links are saved as
   MP3. Some sites refuse downloads at times (Rumble's bot check) or change and break until the
   engine is updated
 - Video quality from 144p up to 4K (8K when the video has it), as offered by the video; MP3 at 192 kbps
