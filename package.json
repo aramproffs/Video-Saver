@@ -10,9 +10,9 @@
     "postinstall": "node scripts/fetch-yt-dlp.js && node scripts/fetch-music-model.js",
     "dist": "electron-builder",
     "release:desktop": "electron-builder --publish always",
-    "android:sync": "node scripts/build-www.js && cap sync android",
+    "android:sync": "node scripts/fetch-yt-dlp.js android && node scripts/build-www.js && cap sync android",
     "android:debug": "npm run android:sync && node scripts/android-build.js debug",
-    "android:release": "npm run android:sync && node scripts/android-build.js release"
+    "android:release": "node scripts/fetch-yt-dlp.js android --force && npm run android:sync && node scripts/android-build.js release"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

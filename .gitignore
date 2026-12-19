@@ -3,6 +3,7 @@ bin/
 dist/
 www/
 mobile/android/engine/build/
+mobile/android/engine/src/main/res/
 keystore.properties
 *.keystore
 *.jks

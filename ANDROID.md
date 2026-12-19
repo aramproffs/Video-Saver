@@ -1,8 +1,8 @@
 # Media Saver for Android
 
 The Android app is the same UI (`renderer/`) and the same download logic (`downloader/`, `main/`) as the
-desktop app, packaged with Capacitor. yt-dlp, Python, QuickJS and ffmpeg come from the youtubedl-android
-library, so nothing else needs to be installed on the phone. It is sideloaded (not on Google Play).
+desktop app, packaged with Capacitor. Python, QuickJS and ffmpeg come from the youtubedl-android
+library, yt-dlp from its latest release at build time (`scripts/fetch-yt-dlp.js android`), so nothing else needs to be installed on the phone. It is sideloaded (not on Google Play).
 
 ## Prerequisites (build computer)
 

@@ -117,7 +117,7 @@
 .switch:has(input:disabled) { color: var(--text-disabled); cursor: not-allowed; }
 .switch input:disabled { background: var(--fill-hover); cursor: not-allowed; }
 
-.check { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); cursor: pointer; }
+.check { display: flex; align-items: center; gap: var(--space-1); width: fit-content; min-height: var(--control); cursor: pointer; } /* only the box and its text take a tap, not the empty row beside them */
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .check:has(input:disabled) { color: var(--text-disabled); cursor: not-allowed; }
 /* "Remove music ?": the "?" beside the checkbox (outside its label), its tip under the whole row so it fits on a phone. */

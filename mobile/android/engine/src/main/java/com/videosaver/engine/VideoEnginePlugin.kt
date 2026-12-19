@@ -3,6 +3,7 @@ package com.videosaver.engine
 import android.Manifest
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -198,9 +199,23 @@ class VideoEnginePlugin : Plugin() {
         call.resolve()
     }
 
+    /**
+     * Replaces an older yt-dlp with the one in this APK (init unpacks it only when there is none) and notes its
+     * version where youtubedl-android keeps it. Without a file a noted version came from a backup of another phone.
+     */
+    private fun refreshYtDlp() {
+        val prefs = context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
+        val dir = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp")
+        val shipped = context.getString(R.string.ytdlp_version)
+        if (File(dir, "yt-dlp").exists() && (prefs.getString("dlpVersion", null) ?: "") >= shipped) return
+        dir.deleteRecursively()
+        prefs.edit().putString("dlpVersion", shipped).putString("dlpVersionName", "yt-dlp $shipped").apply()
+    }
+
     // Unpacking Python and ffmpeg takes a few seconds on first launch, so it happens once, in the background.
     private fun ensureInit(): Deferred<Unit> = synchronized(this) {
         ready ?: scope.async {
+            refreshYtDlp()
             YoutubeDL.getInstance().init(context)
             FFmpeg.getInstance().init(context)
         }.also { ready = it }
