@@ -2,7 +2,8 @@
 
 Download videos as MP4 or MP3 from YouTube, TikTok, Facebook, Instagram, X (Twitter) and
 other sites, plus TikTok slideshows, stories and sounds, on Windows, Mac and Android. (Formerly
-Video Saver.) No account, no ads, no
+Video Saver.) It also removes background music from videos and MP3s efficiently, keeping the voices,
+right on your device. No account, no ads, no
 tracking: the app talks only to the video site, and to GitHub for updates (of the app and its
 download engine).
 
