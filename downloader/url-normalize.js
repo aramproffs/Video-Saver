@@ -35,13 +35,15 @@ async function normalizeUrl(link) {
   return u.href;
 }
 
+const on = (u, site) => u.hostname === site || u.hostname.endsWith(`.${site}`); // not "mytiktok.com"
+
 // Instagram paths that are no profile.
 const IG_PAGES = /^(p|tv|reel|reels|stories|explore|accounts|direct|about|legal|developer|web|api|challenge|emails|session|privacy|terms|press|lite|directory|topics|locations)$/i;
 
 // Instagram posts (/p/, /tv/; reels go to yt-dlp) and profiles; Facebook photos and posts.
 function metaKind(u) {
   const p = u.pathname;
-  if (u.hostname.endsWith('instagram.com')) {
+  if (on(u, 'instagram.com')) {
     if (/^\/(?:[\w.]+\/)?(?:p|tv)\/[\w-]+/.test(p)) return 'ig-post';
     return /^\/[\w.]+\/?$/.test(p) && !IG_PAGES.test(p.split('/')[1]) ? 'ig-profile' : 'other';
   }
@@ -55,9 +57,9 @@ function metaKind(u) {
 function kindOf(url) {
   const u = new URL(url);
   const p = u.pathname;
-  if (u.hostname.endsWith('youtube.com')) return /^\/shorts\/[\w-]+/.test(p) ? 'short' : 'other';
-  if (u.hostname.endsWith('instagram.com') || u.hostname.endsWith('facebook.com')) return metaKind(u);
-  if (!u.hostname.endsWith('tiktok.com')) return 'other';
+  if (on(u, 'youtube.com')) return /^\/shorts\/[\w-]+/.test(p) ? 'short' : 'other';
+  if (on(u, 'instagram.com') || on(u, 'facebook.com')) return metaKind(u);
+  if (!on(u, 'tiktok.com')) return 'other';
   if (/^\/(tag|discover|effect|explore|search|foryou|following|friends)(\/|$)/.test(p)) return 'unsupported'; // feeds, not posts
   if (u.searchParams.get('story_type') === '1') return 'story';
   if (/^\/@[^/]*\/photo\/\d+/.test(p)) return 'slideshow';

@@ -29,7 +29,7 @@ export function read() {
   if (!on.checked) return { clip: null };
   const { start: s, end: e } = range();
   let error = '';
-  if (s == null || (e == null && end.value.trim())) error = 'Use mm:ss or hh:mm:ss, for example 1:05.';
+  if (s == null || (e == null && end.value.trim())) error = 'Use seconds or mm:ss, for example 90 or 1:30.';
   else if (e == null) error = 'Enter an end time: the length of this video is not known.';
   else if (s >= e) error = 'Start must be before end.';
   // The length shows rounded ("0:15" for 14.6 s), so that end is fine; the cut stops at the end anyway.

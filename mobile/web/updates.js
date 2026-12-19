@@ -3,13 +3,14 @@
 // "Update" downloads the APK in the app, then Android's installer asks to confirm.
 import { registerPlugin } from '@capacitor/core';
 import { explain } from './background.js';
+import { releaseNotes } from '../../renderer/lib/release-notes.js';
 
 const VideoUpdate = registerPlugin('VideoUpdate');
 
 export async function checkForUpdate() {
   const u = await VideoUpdate.check().catch(() => null); // offline or no release: ask next launch
   if (!u?.available) return;
-  const yes = await explain('Update available', `Media Saver ${u.version} is available (you have ${u.current}). Download and install it now?`, 'Update');
+  const yes = await explain('Update available', `Media Saver ${u.version} is available (you have ${u.current}). Download and install it now?`, 'Update', releaseNotes(u.notes));
   if (yes) await download();
 }
 

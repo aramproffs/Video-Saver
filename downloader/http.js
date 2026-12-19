@@ -9,11 +9,11 @@ const HEADERS = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', referer
 const NAVIGATE = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'none', 'sec-fetch-user': '?1', 'upgrade-insecure-requests': '1' };
 const NETWORK = 'No network connection. Check your connection and try again.';
 
-async function request(url, { headers, redirect = 'follow', timeout = 20000, page = false } = {}) {
+async function request(url, { headers, redirect = 'follow', timeout = 20000, page = false, signal } = {}) {
   const cookie = !page && cookies.header(url); // the saved sign-in, for this site only
   let res;
   try {
-    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(cookie && { cookie }), ...headers }, signal: AbortSignal.timeout(timeout) });
+    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(cookie && { cookie }), ...headers }, signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]) });
   } catch {
     throw new Error(NETWORK);
   }
@@ -27,14 +27,16 @@ async function finalUrl(url) {
     const res = await request(url, { redirect: 'manual' });
     const next = res.headers.get('location');
     await res.body?.cancel();
-    if (!next) break;
+    if (!next || !/^https?:/.test(new URL(next, url).protocol)) break; // an app link (snssdk://) leads nowhere here
     url = new URL(next, url).href;
   }
   return url;
 }
 
-const text = async (url, headers) => (await request(url, { headers })).text();
-const page = async (url) => (await request(url, { page: true })).text();
+// A connection lost while the answer comes in is a network error too.
+const whole = (body) => body.catch(() => Promise.reject(new Error(NETWORK)));
+const text = async (url, headers) => whole((await request(url, { headers })).text());
+const page = async (url) => whole((await request(url, { page: true })).text());
 
 async function json(url, headers) {
   const body = await text(url, headers);
@@ -45,11 +47,14 @@ async function json(url, headers) {
   }
 }
 
-// Saves a file (a slide, a sound, a post's video) to disk.
-async function save(url, file, headers, timeout = 60000) {
-  const res = await request(url, { headers, timeout });
+// Saves a file (a slide, a sound, a post's video) to disk. signal: stops it midway (a cancel).
+async function save(url, file, headers, timeout = 60000, signal) {
+  const res = await request(url, { headers, timeout, signal });
   if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
-  await fs.promises.writeFile(file, Buffer.from(await res.arrayBuffer()));
+  const data = Buffer.from(await whole(res.arrayBuffer()));
+  await fs.promises.writeFile(file, data).catch((e) => {
+    throw new Error(e.code === 'ENOSPC' ? 'Not enough disk space in the save folder.' : 'Cannot write to the save folder. Choose another folder.');
+  });
 }
 
 module.exports = { finalUrl, text, page, json, save };

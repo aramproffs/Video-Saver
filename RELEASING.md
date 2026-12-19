@@ -39,6 +39,9 @@ Attach them to the same release (by hand; `npm run release:desktop` uploads only
      in PowerShell `$env:GH_TOKEN = '<token>'` and `npm run release:desktop`. This builds and uploads
      a draft release; open it on GitHub and click Publish. Keep the token on this computer only,
      never in the project.
+   Write what is new as the first bullet list (`- ...`) of the release notes: the update pop-up shows
+   that list under "What's new" (versions after 1.0.1). Lists after it, such as the install files, are
+   not shown.
 5. In `README.md`, change the version in the Download section (the "This is version" line and every
    link) to the new version, then commit and push.
 

@@ -38,8 +38,9 @@ function thumbOf(e) {
 // the post's link plus "#item-<n>" (index.js reads and downloads that item of the post).
 function entriesOf(raw, tiktok, url, offset = 0) {
   return (raw.entries || [])
-    .filter((e) => e && !/tab$/i.test(e.ie_key || ''))
-    .map((e, i) => ({
+    .map((e, i) => [e, i]) // its place in the post, also after an item that is left out
+    .filter(([e]) => e && !/tab$/i.test(e.ie_key || ''))
+    .map(([e, i]) => ({
       id: e.id,
       url: /^url/.test(e._type || '') ? e.url || e.webpage_url : `${url}#item-${e.playlist_index || offset + i + 1}`,
       title: (tiktok ? tiktokTitle(e.title) : e.title) || (e.uploader ? `Video by @${e.uploader}` : slugOf(e.url) || e.id),
@@ -47,6 +48,9 @@ function entriesOf(raw, tiktok, url, offset = 0) {
       thumbnail: thumbOf(e),
     }));
 }
+
+// A full page, also when some of its items are not listed (entriesOf leaves them out): there may be more.
+const full = (raw) => (raw.entries || []).length >= PAGE;
 
 const isTiktok = (url) => /(^|\.)tiktok\.com$/.test(new URL(url).hostname);
 
@@ -85,7 +89,8 @@ async function playlistInfo(raw, platform, url) {
     thumbnail,
     entries,
     total,
-    hasMore: entries.length === PAGE && (!total || total > PAGE),
+    hasMore: full(raw) && (!total || total > PAGE),
+    next: PAGE, // where the next page starts: not the rows listed, when some items were left out
     isChannel,
     audioOnly: MUSIC.test(raw.extractor_key || ''),
   };
@@ -102,7 +107,7 @@ async function fetchMore(url, offset) {
   if (tiktok && !entries.length) throw new Error('TikTok listed no more videos. If there are more, TikTok may be limiting requests: try again in a minute.');
   if (SOUNDCLOUD.test(raw.extractor_key || '')) await withArtwork(entries, thumbOf(raw), offset);
   const total = raw.playlist_count || null;
-  return { entries, hasMore: entries.length === PAGE && (!total || total > offset + PAGE) };
+  return { entries, hasMore: full(raw) && (!total || total > offset + PAGE), next: offset + PAGE };
 }
 
 module.exports = { pageArgs, playlistInfo, fetchMore };

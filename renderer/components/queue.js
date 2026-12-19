@@ -8,9 +8,10 @@ const title = $('queue-title');
 const list = $('queue-list');
 let entries = []; // { job, failed: '' or the reason }
 let onRetry = () => {};
+let onChange = () => {}; // an entry was removed by hand: the Download button may offer it again
 
 export function init(handlers) {
-  ({ onRetry } = handlers);
+  ({ onRetry, onChange } = handlers);
 }
 
 const waiting = () => entries.filter((e) => !e.failed);
@@ -39,6 +40,7 @@ export function fail(job, reason) {
 function remove(entry) {
   entries = entries.filter((e) => e !== entry);
   render();
+  onChange();
 }
 
 function row(entry) {
@@ -47,10 +49,10 @@ function row(entry) {
   thumb.addEventListener?.('error', () => (thumb.style.visibility = 'hidden'));
   const actions = [];
   if (failed) {
+    // Submitted like a new download (runner.js): one that is running or waiting again meanwhile is not added twice.
     const retry = () => {
-      entries = [...entries.filter((e) => e !== entry), { job, failed: '' }];
-      render();
-      onRetry();
+      remove(entry);
+      onRetry(job);
     };
     actions.push(h('button', { className: 'btn btn-ghost', type: 'button', textContent: 'Retry', onclick: retry }));
   }
@@ -65,6 +67,7 @@ function row(entry) {
 }
 
 function render() {
+  window.api.setWaiting?.(count()); // desktop: quitting with downloads waiting asks first
   root.hidden = !entries.length;
   title.textContent = count() ? `Up next (${count()})` : 'Not downloaded';
   list.replaceChildren(...entries.map(row));

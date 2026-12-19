@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.documentfile.provider.DocumentFile
 import com.getcapacitor.JSArray
@@ -68,7 +69,9 @@ class VideoFilesPlugin : Plugin() {
         val base = src.nameWithoutExtension
         val sidecars = src.parentFile?.listFiles { f -> f != src && f.name.startsWith("$base.") && f.extension.lowercase() in setOf("jpg", "srt") }.orEmpty()
         val main = store(src, folder)
-        sidecars.forEach { store(it, folder) }
+        // Named after the saved file, which may have become "name (1)": players, Rename and Delete find them by it.
+        val saved = main.getString("name")!!.substringBeforeLast('.')
+        sidecars.forEach { store(it, folder, name = saved + it.name.substring(base.length)) }
         main
     }
 
@@ -103,31 +106,38 @@ class VideoFilesPlugin : Plugin() {
         else context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$subfolder/$name/"), null)?.use { it.count > 0 } ?: false
 
     // sub: a subfolder of Downloads/Media Saver (slideshow images).
-    private fun store(src: File, folder: String?, sub: String? = null): JSObject {
-        val mime = mimeOf(src.name)
+    private fun store(src: File, folder: String?, sub: String? = null, name: String = src.name): JSObject {
+        val mime = mimeOf(name)
         val resolver = context.contentResolver
+        // A copy that fails (storage full) leaves no broken file behind.
+        fun copyTo(uri: Uri) = try {
+            resolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+        } catch (e: Exception) {
+            runCatching { if (folder != null) DocumentsContract.deleteDocument(resolver, uri) else resolver.delete(uri, null, null) }
+            throw Exception(if (src.length() > 0 && e.message?.contains("ENOSPC") == true) "Not enough disk space in the save folder." else e.message ?: "Cannot write to the save folder. Choose another folder.")
+        }
         val result = if (folder != null) {
             val dir = DocumentFile.fromTreeUri(context, Uri.parse(folder)) ?: throw Exception("The save folder is no longer available. Choose another folder.")
-            val doc = dir.createFile(mime, src.name) ?: throw Exception("Cannot write to the save folder. Choose another folder.")
-            resolver.openOutputStream(doc.uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
-            val name = doc.name ?: src.name
-            JSObject().put("uri", doc.uri.toString()).put("name", name).put("file", "${folderLabel(folder)}/$name")
+            val doc = dir.createFile(mime, name) ?: throw Exception("Cannot write to the save folder. Choose another folder.")
+            copyTo(doc.uri)
+            val saved = doc.name ?: name
+            JSObject().put("uri", doc.uri.toString()).put("name", saved).put("file", "${folderLabel(folder)}/$saved")
         } else if (Build.VERSION.SDK_INT < 29) {
             throw Exception("Choose a save folder first.")
         } else {
             val dir = if (sub != null) "$subfolder/$sub" else subfolder
             val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, src.name)
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mime)
                 put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$dir")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: throw Exception("Cannot write to Downloads.")
-            resolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+            copyTo(uri)
             resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-            val name = displayName(uri) ?: src.name
-            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$dir/$name"
-            JSObject().put("uri", uri.toString()).put("name", name).put("file", path)
+            val saved = displayName(uri) ?: name
+            val path = "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$dir/$saved"
+            JSObject().put("uri", uri.toString()).put("name", saved).put("file", path)
         }
         result.put("size", src.length())
         src.delete()
@@ -155,26 +165,48 @@ class VideoFilesPlugin : Plugin() {
         JSObject().put("files", out)
     }
 
-    /** Renames a saved file; resolves { uri, name, file }. */
+    /** Renames a saved file and its subtitles saved next to it (as delete finds them); resolves { uri, name, file }. */
     @PluginMethod
     fun rename(call: PluginCall) = background(call) {
         val uri = Uri.parse(call.getString("uri"))
         val wanted = call.getString("name") ?: throw Exception("Enter a file name.")
+        val resolver = context.contentResolver
         if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) {
-            val renamed = DocumentsContract.renameDocument(context.contentResolver, uri, wanted) ?: throw Exception("Could not rename the file.")
-            JSObject().put("uri", renamed.toString()).put("name", displayName(renamed) ?: wanted)
+            val old = DocumentFile.fromSingleUri(context, uri)?.name
+            val renamed = DocumentsContract.renameDocument(resolver, uri, wanted) ?: throw Exception("Could not rename the file.")
+            val name = displayName(renamed) ?: wanted
+            if (old != null) runCatching {
+                val folder = DocumentsContract.buildTreeDocumentUri(uri.authority, DocumentsContract.getTreeDocumentId(uri))
+                DocumentFile.fromTreeUri(context, folder)?.listFiles()?.filter { isSubtitle(it.name, old) }?.forEach { it.renameTo(subtitleName(it.name!!, old, name)) }
+            }
+            JSObject().put("uri", renamed.toString()).put("name", name)
         } else {
+            val (old, dir) = if (Build.VERSION.SDK_INT >= 29) resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null } ?: (null to null) else (null to null)
             val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, wanted) }
-            if (context.contentResolver.update(uri, values, null, null) == 0) throw Exception("Could not rename the file.")
-            JSObject().put("uri", uri.toString()).put("name", displayName(uri) ?: wanted)
+            if (resolver.update(uri, values, null, null) == 0) throw Exception("Could not rename the file.")
+            val name = displayName(uri) ?: wanted
+            if (old != null && dir != null) runCatching {
+                val rows = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                resolver.query(rows, arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf(dir), null)?.use { c ->
+                    while (c.moveToNext()) if (isSubtitle(c.getString(1), old)) {
+                        resolver.update(ContentUris.withAppendedId(rows, c.getLong(0)), ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, subtitleName(c.getString(1), old, name)) }, null, null)
+                    }
+                }
+            }
+            JSObject().put("uri", uri.toString()).put("name", name)
         }
     }
+
+    // A subtitle's name after its video's rename: "<old>.en.srt" -> "<new>.en.srt".
+    private fun subtitleName(srt: String, oldFile: String, newFile: String) = newFile.substringBeforeLast('.') + srt.substring(oldFile.substringBeforeLast('.').length)
 
     /** Deletes a saved file and its subtitles saved next to it (the app's own confirm dialog has asked first). */
     @PluginMethod
     fun delete(call: PluginCall) = background(call) {
         val uri = Uri.parse(call.getString("uri"))
         val resolver = context.contentResolver
+        if (sizeOf(uri) == null) return@background null // gone already (one image of a slideshow deleted in the gallery)
         if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) {
             val name = DocumentFile.fromSingleUri(context, uri)?.name
             DocumentsContract.deleteDocument(resolver, uri)
@@ -259,6 +291,35 @@ class VideoFilesPlugin : Plugin() {
     private fun folderLabel(tree: String): String =
         try { DocumentsContract.getTreeDocumentId(Uri.parse(tree)).substringAfter(':').ifEmpty { "Internal storage" } } catch (e: Exception) { tree }
 
+    private val pickedDir get() = File(context.cacheDir, "picked").apply { mkdirs() }
+
+    /**
+     * System file picker for the Files button: a video, picture or sound, copied into app storage (ffmpeg cannot read
+     * a content URI), one folder per pick; only the last 3 picks and those in keep (history) are kept. Resolves { path, name, size }, or {} when canceled.
+     */
+    @PluginMethod
+    fun pickFile(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("video/*", "image/*", "audio/*"))
+        startActivityForResult(call, intent, "filePicked")
+    }
+
+    @ActivityCallback
+    private fun filePicked(call: PluginCall, result: ActivityResult) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) return call.resolve(JSObject())
+        background(call) {
+            // Folders named by time: the last 2 (with this one, 3) stay, and those a history entry still uses (keep).
+            val keep = call.getArray("keep")?.toList<String>().orEmpty().toSet()
+            pickedDir.listFiles()?.filter { it.name !in keep }?.sortedByDescending { it.name }?.drop(2)?.forEach { it.deleteRecursively() }
+            val name = (displayName(uri) ?: "file").replace('/', '_')
+            val file = File(File(pickedDir, System.currentTimeMillis().toString()).apply { mkdirs() }, name)
+            val input = context.contentResolver.openInputStream(uri) ?: throw Exception("The file could not be opened.")
+            input.use { i -> file.outputStream().use { i.copyTo(it) } }
+            JSObject().put("path", file.absolutePath).put("name", name).put("size", file.length())
+        }
+    }
+
     /** Saves url to path (a slide, a sound, a channel picture) with the given request headers. Resolves { size }. */
     @PluginMethod
     fun download(call: PluginCall) = background(call) {
@@ -281,9 +342,14 @@ class VideoFilesPlugin : Plugin() {
     @PluginMethod
     fun saveThumb(call: PluginCall) = background(call) {
         val file = File(thumbDir, "${call.getString("id")}.jpg")
-        // Timeouts: a stalled server must not hold the finished download (the default waits forever).
-        val conn = URL(call.getString("url")).openConnection().apply { connectTimeout = 20000; readTimeout = 20000 }
-        conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+        val url = call.getString("url") ?: throw Exception("url is required")
+        // A file on this device: its picture as a data: URL (downloader/local-file.js).
+        if (url.startsWith("data:image/jpeg;base64,")) file.writeBytes(Base64.decode(url.substringAfter(','), Base64.DEFAULT))
+        else {
+            // Timeouts: a stalled server must not hold the finished download (the default waits forever).
+            val conn = URL(url).openConnection().apply { connectTimeout = 20000; readTimeout = 20000 }
+            conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+        }
         JSObject().put("path", file.absolutePath)
     }
 

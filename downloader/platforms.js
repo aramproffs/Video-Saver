@@ -1,14 +1,13 @@
 const formats = require('./formats');
-const { youtubeQualities, capOf } = require('./qualities');
-
-const isVideo = (f) => f.vcodec !== 'none';
+const { youtubeQualities, capOf, SHARPEN_MAX } = require('./qualities');
 
 const youtube = {
   name: 'YouTube',
   // Prefer H.264 + AAC so the merged MP4 plays everywhere.
   args: ['-S', 'res,fps,vcodec:h264,acodec:aac', '--merge-output-format', 'mp4'],
   qualities: youtubeQualities,
-  selector: (q, v) => (q.id === 'best' ? formats.best : formats.capped(v.vertical ? 'width' : 'height', capOf(q.id))),
+  // Sharpened: the HD version, sharpened after the download (index.js).
+  selector: (q, v) => (q.id === 'best' ? formats.best : formats.capped(v.vertical ? 'width' : 'height', capOf(/^sharpen/.test(q.id) ? SHARPEN_MAX : q.id))),
   // Within 12% of the step is that step, as listed (qualities.js).
   result(q, actual) {
     if (q.id === 'best') return { quality: actual ? `${actual}p` : 'Best', note: '' };
@@ -21,16 +20,17 @@ const youtube = {
 
 const tiktok = {
   name: 'TikTok',
-  // At equal resolution prefer H.264, which plays in more apps than H.265.
-  args: ['-S', 'res,vcodec:h264', '--merge-output-format', 'mp4'],
+  // At equal resolution prefer H.265, which usually looks better than H.264 (the download says which players open it).
+  args: ['-S', 'res,vcodec:h265', '--merge-output-format', 'mp4'],
   qualities(raw) {
-    const sizes = new Set(raw.formats.filter((f) => isVideo(f) && f.height).map((f) => f.height));
+    const { normal, lower } = formats.tiktokPicks(raw.formats);
     return [
       { id: 'hd', label: 'HD', available: true, reason: '' },
-      { id: 'normal', label: 'Normal', available: sizes.size > 1, reason: 'the same as HD for this video' },
+      { id: 'normal', label: 'Normal', available: !!normal, reason: lower ? 'no smaller than HD for this video' : 'the same as HD for this video' },
     ];
   },
-  selector: (q) => (q.id === 'hd' ? formats.best : formats.worst),
+  // Normal: its version (formats.js tiktokPicks, kept as v.normal) on any of its servers, else the smallest file.
+  selector: (q, v) => (q.id === 'hd' ? formats.best : v.normal ? `${formats.byId(v.normal)}/${formats.worst}` : formats.worst),
   result: (q, actual) => ({ quality: actual ? `${q.label} (${actual}p)` : q.label, note: '' }),
 };
 

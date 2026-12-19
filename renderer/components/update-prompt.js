@@ -1,8 +1,10 @@
 import { $ } from '../lib/dom.js';
+import { releaseNotes } from '../lib/release-notes.js';
 
 // Desktop's "Update available" pop-up, like Android's (mobile/web/updates.js): every launch, as soon as main/updater.js
 // finds a newer version. Windows: "Update" shows the download (it runs in the background anyway), then restarts into
 // the new version. Mac: "Download" opens the release page. "Not now" installs nothing: the next launch asks again.
+// The release's bullet points are listed under "What's new".
 // It waits while a download runs, waits or is paused (the restart would stop it) and while a dialog or Settings is
 // open (it would close Settings).
 const dialog = $('update-dialog');
@@ -23,7 +25,7 @@ export async function init(isBusy) {
   now.addEventListener('click', () => {
     updating = true;
     $('update-title').textContent = 'Downloading update';
-    later.hidden = now.hidden = true;
+    later.hidden = now.hidden = $('update-notes').hidden = true;
     progress();
   });
   // A closing dialog or Settings panel (a popover) may be what held the pop-up back.
@@ -45,6 +47,9 @@ export function check() {
   asked = true;
   const mac = state.status === 'available'; // downloaded by hand
   $('update-message').textContent = `Media Saver ${state.version} is available (you have ${current}). ${mac ? 'Download it now?' : 'Download and install it now?'}`;
+  const notes = releaseNotes(state.notes);
+  $('update-notes').replaceChildren(...notes);
+  $('update-notes').hidden = !notes.length;
   now.textContent = mac ? 'Download' : 'Update';
   dialog.showModal();
   later.focus(); // it opens unasked: a key meant for the page must not restart the app

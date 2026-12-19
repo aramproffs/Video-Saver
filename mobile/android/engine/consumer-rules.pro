@@ -9,4 +9,6 @@
 -keep class com.fasterxml.jackson.** { *; }
 -dontwarn com.fasterxml.jackson.**
 -keep class com.videosaver.engine.** { *; }
+# ONNX Runtime (Remove music) creates its Java objects from native code.
+-keep class ai.onnxruntime.** { *; }
 -keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }

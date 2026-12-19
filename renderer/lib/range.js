@@ -3,7 +3,7 @@
 // Returns [[from, to], ...], or null when the text cannot be read.
 export function parseRange(text) {
   const t = text.trim();
-  if (/^\d+$/.test(t)) return [[1, +t]];
+  if (/^\d+$/.test(t)) return +t >= 1 ? [[1, +t]] : null; // "0" selects nothing: an error, not a silent unselect
   const ranges = [];
   for (const part of t.split(',')) {
     const m = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);

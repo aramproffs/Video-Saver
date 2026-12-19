@@ -10,8 +10,11 @@ const { notifyResult } = require('./notifications');
 const indicator = require('./progress-indicator');
 const { renameDownload, subtitlesOf } = require('./rename-file');
 const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
 const lock = require('./history-lock');
 const sound = require('./sound');
+const activity = require('./activity');
 
 // Errors travel as values so the renderer gets our message, not Electron's wrapper text.
 // `update`: an engine update may fix it ("Update engine and retry").
@@ -66,11 +69,36 @@ ipcMain.handle('folder:open', () => {
   return shell.openPath(settings.get().saveDir);
 });
 
-// A new link stops the yt-dlp still fetching the previous one.
-let infoHold = {};
-ipcMain.handle('info:fetch', (_e, url) => {
-  infoHold.cancel?.();
-  const hold = (infoHold = {});
+// The Files button (Settings > Accessibility): a video, picture or sound on this computer, loaded as its file: link.
+// Only files picked here are read (info:fetch), as only known files are opened.
+const picked = new Set();
+const PICKABLE = ['mp4', 'mov', 'm4v', 'mkv', 'webm', 'avi', 'wmv', 'flv', '3gp', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', 'gif', 'jpg', 'jpeg', 'png', 'webp', 'bmp', 'tif', 'tiff', 'avif', 'mp3', 'm4a', 'm4b', 'aac', 'wav', 'aif', 'aiff', 'ogg', 'opus', 'flac', 'wma', 'mka'];
+ipcMain.handle('file:pick', async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Videos, pictures and sounds', extensions: PICKABLE }, { name: 'All files', extensions: ['*'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return pickedFile(r.filePaths[0]);
+});
+function pickedFile(file) {
+  const url = pathToFileURL(file).href;
+  picked.add(url);
+  return { url, name: path.basename(file) };
+}
+// A file dropped on the window counts as picked (a folder or nothing: null).
+ipcMain.handle('file:drop', (_e, file) => {
+  try {
+    return typeof file === 'string' && file && fs.statSync(file).isFile() ? pickedFile(file) : null;
+  } catch {
+    return null;
+  }
+});
+
+// A new link stops the yt-dlp still fetching the previous one in the same link bar (slot).
+const infoHolds = {};
+ipcMain.handle('info:fetch', (_e, url, slot = 0) => {
+  infoHolds[slot]?.cancel?.();
+  const hold = (infoHolds[slot] = {});
+  if (/^file:/i.test(url) && !picked.has(url)) return { ok: false, error: 'This file was moved or deleted. Choose it again with Files.' };
   return wrap(async () => ({ info: await downloader.fetchInfo(url, hold) }));
 });
 
@@ -99,15 +127,18 @@ ipcMain.handle('queue:state', () => batch.saved());
 ipcMain.handle('queue:resume', async (e) => notified(await batch.restore(sender(e))));
 ipcMain.handle('queue:discard', () => batch.discardSaved());
 ipcMain.handle('playlist:more', (_e, url, offset) => wrap(() => downloader.fetchMore(url, offset)));
-ipcMain.handle('download:discard', (_e, id) => jobs.discard(id));
+ipcMain.handle('download:discard', (_e, id) => {
+  if (store.find(id)?.status === 'paused') indicator.finish({ cancelled: true }); // the taskbar no longer shows it paused
+  return jobs.discard(id);
+});
 
-ipcMain.handle('history:downloaded', (_e, ids, format) => store.downloaded(ids, format));
+ipcMain.handle('history:downloaded', (_e, ids, format, pick) => store.downloaded(ids, format, pick));
 ipcMain.handle('history:redownload', async (e, id) =>
   lock.isLocked() ? { ok: false, error: 'History is locked.' } : notified(await jobs.redownload(id, sender(e)))
 );
-ipcMain.handle('history:clear', () => {
+ipcMain.handle('history:clear', (_e, ids) => {
   if (lock.isLocked()) return [];
-  store.clear(); // thumbnails stay until the next prune, for Undo
+  store.clear(Array.isArray(ids) ? ids : undefined); // the selected rows, else all; thumbnails stay until the next prune, for Undo
   return store.list();
 });
 ipcMain.handle('history:undo-clear', () => (lock.isLocked() ? [] : (store.undoClear(), store.list())));
@@ -146,13 +177,16 @@ ipcMain.handle('history:delete', (_e, id, deleteFile) =>
       for (const srt of subtitles) await shell.trashItem(srt).catch(() => {});
     }
     store.remove(id);
-    thumbs.prune(store.all());
+    thumbs.prune([...store.all(), ...store.undoable()]); // rows an Undo may put back keep theirs
     return { history: store.list() };
   })
 );
 ipcMain.handle('history:undo-delete', () => (lock.isLocked() ? [] : (store.undoRemove(), store.list())));
 ipcMain.handle('file:show', (_e, file) => known(file) && shell.showItemInFolder(file));
-ipcMain.handle('file:open', (_e, file) => known(file) && shell.openPath(file));
+ipcMain.handle('file:open', (_e, file) => (known(file) ? shell.openPath(file) : 'This file is not in the list.'));
 
-// Quitting mid-download pauses it, so it shows as Interrupted with Resume on the next launch.
-app.on('before-quit', () => jobs.pause());
+// Quitting mid-download pauses it, so it shows as Interrupted with Resume on the next launch. On will-quit: a quit
+// canceled at its question (main.js) leaves the download running.
+app.on('will-quit', () => jobs.pause());
+// How many downloads wait in Up next (the page's queue), for that question.
+ipcMain.on('queue:waiting', (_e, n) => activity.setWaiting(n));

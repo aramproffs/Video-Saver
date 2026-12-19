@@ -52,6 +52,8 @@
 .settings-panel .label { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .settings-panel .input { font-size: var(--text-md); }
 .settings-panel :is(.settings-section, .pin-box, .cookie-import, .sound-settings, .field) > .btn { align-self: flex-start; }
+/* A labeled field under text or a row (Save folder, Updates, Import from browser) gets 16px above it, not 8px. */
+.settings-section > :is(.hint, .setting-row, .field-msg) + :is(.field, .cookie-import) { margin-top: var(--space-1); }
 .settings-panel .is-success { color: var(--success); }
 .setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1); }
 .setting-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); }
@@ -68,7 +70,13 @@
 
 /* Settings switches: on/off settings that apply at once (as in Windows 11 Settings and Android), label first. */
 .switch { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control); cursor: pointer; }
-.switch + .switch, .switch + .switch-hint { margin-top: calc(-1 * var(--space-1)); }
+.switch + .switch { margin-top: calc(-1 * var(--space-1)); }
+/* A switch's row is taller than its text, so the gaps around it are evened out here: its hint sits right under it, and the
+   next setting (a switch, or the save folder) and the section's title keep the same distance as seen. */
+.switch + .switch-hint { margin-top: calc(-1 * var(--space-2)); }
+.settings-title + .switch { margin-top: calc(-1 * (var(--space-1) + var(--space-half))); }
+.settings-section > .switch-hint + .field { margin-top: calc(var(--space-1) + var(--space-half)); }
+.settings-section > .switch-hint[hidden] + .field { margin-top: 0; }
 .switch input {
   appearance: none;
   position: relative;
@@ -96,6 +104,12 @@
 .switch input:checked { background: var(--accent); }
 .switch input:checked::before { background: var(--on-accent); transform: translateX(16px); }
 .switch input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A switch with a "?" after its text: the tip opens under the whole row. */
+.switch-help { position: relative; cursor: default; }
+.switch-help > label { display: flex; align-items: center; align-self: stretch; cursor: pointer; }
+.switch-help .help { position: static; margin: 0 auto 0 calc(-1 * var(--space-1)); }
+.switch-help .help-btn { position: relative; flex: none; }
+.switch-help .help-tip { left: 0; right: 0; width: auto; }
 @media (hover: hover) {
   .switch:hover input:not(:checked):not(:disabled) { background: var(--text-muted); }
   .switch:hover input:checked:not(:disabled) { background: var(--accent-hover); }
@@ -106,6 +120,11 @@
 .check { display: flex; align-items: center; gap: var(--space-1); min-height: var(--control); cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .check:has(input:disabled) { color: var(--text-disabled); cursor: not-allowed; }
+/* "Remove music ?": the "?" beside the checkbox (outside its label), its tip under the whole row so it fits on a phone. */
+.check-help-row { position: relative; display: flex; align-items: center; gap: 4px; }
+.check-help-row .help { position: static; margin: 0; }
+.check-help-row .help-btn { position: relative; width: 16px; height: 16px; font-size: 11px; } /* smaller beside a checkbox label; keeps its larger tap area around the button, not the row */
+.check-help-row .help-tip { left: 0; right: 0; width: auto; }
 .check input:focus-visible, .playlist-item input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .settings-panel:popover-open { animation-name: fade; }
@@ -194,6 +213,10 @@
 .dialog[open] { display: flex; flex-direction: column; gap: var(--space-1); animation: enter var(--dur) var(--ease-out); }
 .dialog::backdrop { background: var(--overlay); }
 .dialog-title { margin: 0; font-size: var(--text-xl); font-weight: 700; letter-spacing: -0.01em; }
+/* "What's new" in the update pop-up; a long list scrolls inside it. */
+.update-notes { display: flex; flex-direction: column; gap: var(--space-half); margin-top: var(--space-1); }
+.update-notes ul { display: flex; flex-direction: column; gap: var(--space-half); max-height: min(240px, 40dvh); margin: 0; padding-left: 20px; overflow-y: auto; list-style: disc; overflow-wrap: anywhere; }
+.update-notes ul:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Buttons wrap to a new line when they do not fit (long labels, a narrow window) instead of being cut. */
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-1); margin-top: var(--space-2); }
 @media (prefers-reduced-motion: reduce) {
@@ -239,6 +262,9 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 .input-wrap .input:placeholder-shown { padding-right: 12px; }
 .input-clear { position: absolute; top: 4px; right: 4px; bottom: 4px; min-height: 0; min-width: 40px; }
 .input-clear .icon { width: 18px; height: 18px; }
+/* Link bars 2 to 10 (Settings > Accessibility), each with its preview under it, spaced as the form's fields. */
+.extra-links { display: flex; flex-direction: column; gap: var(--space-2); }
+.extra-links .preview { margin-top: var(--space-1); }
 .is-drop .input { outline: 2px dashed var(--focus); outline-offset: 2px; }
 
 .badge {
@@ -285,7 +311,11 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
   overflow: hidden;
   text-wrap: pretty;
 }
-.preview-meta { display: flex; gap: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); min-width: 0; }
+.preview-meta { display: flex; font-size: var(--text-sm); color: var(--text-muted); min-width: 0; }
+/* "Blender · 10:35", a dot only when both are there (as in history rows); the skeleton keeps a gap instead. */
+.preview-meta span:first-child:not(:empty) + span:not(:empty)::before { content: "\00b7"; margin-inline: 0.35em; }
+.is-loading .preview-meta { gap: var(--space-1); }
+.is-loading .preview-meta span::before { content: none; }
 .preview-meta span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-meta span:last-child { font-variant-numeric: tabular-nums; }
 
@@ -382,9 +412,13 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
   border-radius: var(--radius);
 }
 .segment { position: relative; }
-/* Up to nine qualities: wrapped into even rows; quality-picker.js sets --cols from the width. */
-#quality-options { grid-auto-flow: row; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
-#quality-options .segment > span { padding: 4px var(--space-1); white-space: nowrap; }
+/* Up to nine qualities (and TikTok's versions): wrapped into even rows; quality-picker.js sets --cols from the width. */
+:is(#quality-options, #version-options) { grid-auto-flow: row; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); }
+:is(#quality-options, #version-options) .segment > span { padding: 4px var(--space-1); white-space: nowrap; }
+/* Sharpened and Sharpened CRF 20 after the resolutions: half a row each, whatever the number of columns. */
+#quality-options:has(.segment-wide) { grid-template-columns: repeat(calc(2 * var(--cols, 4)), minmax(0, 1fr)); }
+#quality-options:has(.segment-wide) .segment { grid-column: span 2; }
+#quality-options .segment-wide.segment { grid-column: span var(--cols, 4); }
 /* A quality with its estimated size under it: "1080p" / "~275 MB". */
 .segment .q-size { font-size: var(--text-sm); font-weight: 400; line-height: 1.25; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .segment input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
@@ -455,9 +489,17 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
+  scroll-margin-bottom: calc(var(--control) + var(--space-4) + var(--sticky-bottom, 0px)); /* scrolled into view above the bottom bar */
 }
 .help-btn:is(:focus-visible, .is-open):not(.is-closed) + .help-tip { display: block; }
-@media (hover: hover) { .help-btn:hover:not(.is-closed) + .help-tip { display: block; } }
+/* It stays while the pointer is on it; a strip over the gap above it keeps it while the pointer moves there. */
+@media (hover: hover) {
+  .help-btn:hover:not(.is-closed) + .help-tip, .help-btn:not(.is-closed) + .help-tip:hover { display: block; }
+  .help-tip::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 8px; }
+}
+#quality-help, #version-help { left: -50px; } /* lined up with the box, so it fits a narrow phone */
+/* A longer tip (Version) in short items, each led by its term in bold. */
+.help-tip > span { display: block; margin-top: var(--space-half); }
 
 /* Subtitles */
 .subs-fields { display: flex; flex-direction: column; gap: var(--space-2); }
@@ -544,7 +586,11 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
 .history { display: flex; flex-direction: column; gap: var(--space-1); }
 .history-top { display: flex; flex-direction: column; gap: var(--space-1); }
 .history-head { display: flex; align-items: center; justify-content: space-between; min-height: var(--control); }
-.history-head .btn { margin-right: calc(-1 * var(--space-1)); color: var(--text-muted); }
+/* Too narrow for the title and Cancel / "Remove 2 from list": the buttons go under it, on the right. */
+.history-head { flex-wrap: wrap; }
+.history-head .section-title { white-space: nowrap; }
+.history-head-actions { display: flex; margin: 0 calc(-1 * var(--space-1)) 0 auto; }
+.history-head .btn { color: var(--text-muted); }
 @media (hover: hover) { .history-head .btn:hover { color: var(--text); } }
 .history-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); }
 /* One row: thumbnail and name (a click opens the file), then folder, open and more as icons. When the list
@@ -574,9 +620,15 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
   border-radius: var(--radius);
 }
 button.history-main { cursor: pointer; }
-button.history-main:disabled { cursor: default; }
-@media (hover: hover) { button.history-main:hover:not(:disabled) { background: var(--fill); } }
+button.history-main[aria-disabled="true"] { cursor: default; } /* a missing file (its picture still selects) */
+@media (hover: hover) { button.history-main:hover:not([aria-disabled="true"]) { background: var(--fill); } }
 button.history-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+/* A selected row (its picture was clicked, or long-pressed on Android): tinted, a check over the picture. */
+.history-list li.is-selected .history-main { background: var(--accent-subtle); }
+.history-main .history-thumb { position: relative; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.history-check { position: absolute; inset: 0; display: none; place-items: center; color: var(--on-scrim); background: var(--scrim); }
+.is-selected .history-check { display: grid; }
+@media (hover: hover) { .history-thumb:hover .history-check { display: grid; opacity: 0.7; } .is-selected .history-thumb:hover .history-check { opacity: 1; } }
 .history-text { flex: 1; min-width: 0; }
 .history-thumb {
   flex: none;
@@ -672,8 +724,12 @@ button.history-main:focus-visible { outline: 2px solid var(--focus); outline-off
   .menu:popover-open { animation-name: fade; }
 }
 .history-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
-.history-meta { display: block; font-size: var(--text-sm); color: var(--text-muted); }
-.history-meta > span { white-space: nowrap; } /* "Yesterday, 5:53 AM" never breaks; lines break between parts */
+/* "MP4 1080p · 45.8 MB · Today, 8:19 PM": each part on one line, lines break between parts. Each dot sits in the
+   gap before its part and is clipped when that part starts a line, so no line ends or starts with a dot. */
+.history-meta { display: flex; flex-wrap: wrap; column-gap: 12px; overflow: hidden; font-size: var(--text-sm); color: var(--text-muted); }
+.history-meta > span { position: relative; white-space: nowrap; }
+.history-meta > span:not(:first-child, .badge + span)::before { content: "\00b7"; position: absolute; left: -6px; transform: translateX(-50%); }
+.history-meta > .badge-warn { margin-right: -4px; } /* 8px to the part after it, as before */
 .history-actions { display: flex; flex: none; }
 .history-actions .btn-icon { color: var(--text-secondary); }
 .history-actions .btn-icon:disabled { color: var(--text-disabled); } /* a missing file */

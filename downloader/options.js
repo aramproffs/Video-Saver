@@ -1,11 +1,13 @@
 const { subtitleArgs } = require('./subtitles');
 
-// Extra yt-dlp flags built from per-download options and app preferences.
-function extraArgs(opts) {
+// Extra yt-dlp flags built from per-download options and app preferences. clipEncode: the ffmpeg output options
+// a clip is encoded with (speed-args.js clipArgs), instead of yt-dlp's default (x264 CRF 23, about 4% below the original).
+function extraArgs(opts, clipEncode) {
   // Resume .part files, and let yt-dlp retry dropped requests before our own retry loop steps in.
   const args = ['--continue', '--retries', '3', '--fragment-retries', '3', '--socket-timeout', '15'];
-  // Clip: cut at exact times; keyframes are forced at the cuts so the clip starts cleanly.
+  // Clip: cut at exact times; keyframes are forced at the cuts so the clip starts cleanly (which re-encodes it).
   if (opts.clip) args.push('--download-sections', `*${opts.clip.start}-${opts.clip.end}`, '--force-keyframes-at-cuts');
+  if (opts.clip && clipEncode) args.push('--downloader-args', `ffmpeg_o:${clipEncode.join(' ')}`);
   if (opts.subs && opts.format !== 'mp3') args.push(...subtitleArgs(opts.subs));
   return args;
 }

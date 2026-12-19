@@ -1,0 +1,54 @@
+// Remove music (More options): keeps a saved MP4's or MP3's voices and drops its music with the UVR-MDX-NET Voc_FT
+// model. Its sound is decoded to raw 44.1 kHz stereo, separated (music-model.js: desktop worker, or Android's
+// engine) and put back: an MP4's as AAC with the picture and subtitles copied, an MP3's as MP3 with its cover and tags. The raw files sit next to the video,
+// named after it (a canceled download's cleanup finds them), and are removed after; a failed or canceled
+// run leaves the video as it was. Resolves with the file, or null for a video without sound (left as it is).
+// onProgress({ percent, stage }).
+const fs = require('fs');
+const { runFfmpeg, probe } = require('./ffmpeg');
+const { separate } = require('./music-model');
+
+const FAILED = 'Could not remove the music from this file.';
+const RAW = ['-f', 'f32le', '-ac', '2', '-ar', '44100'];
+
+function removeMusic(file, { seconds, reset, onProgress }) {
+  const dot = file.lastIndexOf('.');
+  const stem = file.slice(0, dot);
+  const input = `${stem}.music-in.raw`, voices = `${stem}.music-out.raw`;
+  const progress = (from, span) => (p) => onProgress({ percent: from + span * p, stage: 'Removing music' });
+  let step = null, cancelled = false;
+
+  const promise = (async () => {
+    const next = (job) => {
+      if (cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
+      step = job;
+      return job.promise;
+    };
+    try {
+      onProgress({ percent: 0, stage: 'Removing music' });
+      if (!/ Audio: /.test(await probe(file))) return null; // no sound: no music to remove, the video stays as it is
+      await next(runFfmpeg(['-i', file, '-map', '0:a:0', '-vn', '-sn', ...RAW], { tmp: `${stem}.music-tmp.raw`, file: input, seconds, onProgress: progress(0, 0.05), error: FAILED }));
+      await next(separate(input, voices, { reset, onProgress: progress(0.05, 0.9), error: FAILED }));
+      fs.rmSync(input, { force: true });
+      const output = /\.mp3$/i.test(file)
+        ? ['-map', '1:a', '-map', '0:v?', '-map_metadata', '0', '-c:v', 'copy', '-c:a', 'libmp3lame', '-b:a', '192k', '-id3v2_version', '3']
+        : ['-map', '0:v', '-map', '1:a', '-map', '0:s?', '-c:v', 'copy', '-c:s', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart'];
+      await next(runFfmpeg(['-i', file, ...RAW, '-i', voices, ...output], { tmp: `${stem}.music-tmp${file.slice(dot)}`, file, seconds, onProgress: progress(0.95, 0.05), error: FAILED }));
+      return file;
+    } finally {
+      for (const f of [input, voices]) {
+        try {
+          fs.rmSync(f, { force: true });
+        } catch {} // locked: the cleanup of a canceled download or the next start removes it
+      }
+    }
+  })();
+
+  const cancel = () => {
+    cancelled = true;
+    step?.cancel();
+  };
+  return { promise, cancel };
+}
+
+module.exports = { removeMusic, FAILED };

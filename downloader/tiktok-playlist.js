@@ -22,7 +22,7 @@ async function backoff(read, empty) {
       last = await read();
       if (!empty(last)) return last;
     } catch (e) {
-      if (errorKind(e.message) === 'permanent') throw e;
+      if (e.cancelled || errorKind(e.message) === 'permanent') throw e; // canceled: another link was pasted
       last = e;
     }
   }

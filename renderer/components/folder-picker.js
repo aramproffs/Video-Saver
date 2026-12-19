@@ -5,7 +5,7 @@ const button = $('change-folder');
 const settingsPath = $('settings-folder-path');
 const settingsButton = $('settings-folder-change');
 
-// The save folder shows in the form (once a link has loaded) and in Settings > General.
+// The save folder shows in the form (once a link has loaded) and in Settings > Accessibility.
 function show(dir) {
   for (const p of [path, settingsPath]) {
     p.title = dir;

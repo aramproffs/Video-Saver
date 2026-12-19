@@ -37,6 +37,13 @@ function slideCount(info) {
   return `${info.slides} ${info.videos?.length ? 'items' : 'photos'}`;
 }
 
+// "10:35" for a video, what a list or photo post holds otherwise.
+export function lengthOf(info) {
+  if (info.kind === 'playlist') return listLength(info);
+  if (info.kind === 'slideshow') return info.story ? 'Story' : info.slides === 1 ? 'Photo' : slideCount(info);
+  return info.duration ? formatDuration(info.duration) : '';
+}
+
 // Channels and profiles show their round profile picture (`avatar`) instead of a video thumbnail.
 export function show(info) {
   root.classList.remove('is-loading');
@@ -47,9 +54,7 @@ export function show(info) {
   if (src) thumb.src = src;
   title.textContent = info.title;
   channel.textContent = info.channel;
-  if (info.kind === 'playlist') duration.textContent = listLength(info);
-  else if (info.kind === 'slideshow') duration.textContent = info.story ? 'Story' : info.slides === 1 ? 'Photo' : slideCount(info);
-  else duration.textContent = info.duration ? formatDuration(info.duration) : '';
+  duration.textContent = lengthOf(info);
   reveal(root);
 }
 

@@ -31,7 +31,7 @@ export async function finalUrl(url) {
   for (let i = 0; i < 5; i++) {
     const { headers = {} } = await get(url, undefined, true);
     const next = headers.Location || headers.location;
-    if (!next) break;
+    if (!next || !/^https?:/.test(new URL(next, url).protocol)) break;
     url = new URL(next, url).href;
   }
   return url;
@@ -44,8 +44,9 @@ export const text = async (url, headers, page = false) => {
 export const page = (url) => text(url, undefined, true);
 
 export async function json(url, headers) {
+  const body = await text(url, headers); // offline or too many requests: that error, as on desktop
   try {
-    return JSON.parse(await text(url, headers));
+    return JSON.parse(body);
   } catch {
     return null; // TikTok answers refused API calls with an empty page
   }
@@ -55,6 +56,7 @@ export async function save(url, file, headers) {
   try {
     await VideoFiles.download({ url, path: file, headers: headersFor(url, headers) });
   } catch (e) {
+    if (/ENOSPC|no space left/i.test(e.message)) throw new Error('Not enough disk space in the save folder.');
     throw new Error(/HTTP \d+/.test(e.message) ? `Download failed: ${e.message}` : NETWORK);
   }
 }

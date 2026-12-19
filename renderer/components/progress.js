@@ -1,5 +1,6 @@
 import { $, h, reveal, icons } from '../lib/dom.js';
 import { formatBytes } from '../lib/bytes.js';
+import { openFile } from '../lib/open-file.js';
 
 const block = $('progress');
 const stage = $('progress-stage');
@@ -39,16 +40,22 @@ cancelButton.addEventListener('click', () => (paused ? paused.onDiscard() : wind
 
 function formatEta(s) {
   if (s == null) return '';
-  if (s < 60) return `${Math.max(1, Math.round(s))} s left`;
+  s = Math.round(s); // first: 59.6 s is "1 min", not "60 s"
+  if (s < 60) return `${Math.max(1, s)} s left`;
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min left` : `${Math.floor(m / 60)} h ${m % 60} min left`;
 }
+
+// The window title shows the running download's percent ("37% · Media Saver": Alt+Tab, the taskbar button's tooltip).
+const TITLE = document.title;
+const setTitle = (pct) => (document.title = pct == null ? TITLE : `${pct}% · ${TITLE}`);
 
 function setPercent(p) {
   const pct = Math.round(p * 100);
   fill.style.transform = `scaleX(${p})`;
   percent.textContent = `${pct}%`;
   bar.setAttribute('aria-valuenow', String(pct));
+  if (!paused) setTitle(pct);
 }
 
 // The result sits under the bottom bar. While the options were scrolled, the progress stayed in view at
@@ -57,6 +64,7 @@ function setPercent(p) {
 // download the form still shows) until an option is changed. file: the saved file's name, thumb: its picture.
 function showResult(kind, text, note, buttons, { scroll = true, final = false, file = '', thumb = '' } = {}) {
   block.hidden = true;
+  setTitle();
   result.className = `result is-${kind}${final ? ' is-final' : ''}`;
   resultText.innerHTML = icons[kind === 'success' ? 'check' : 'alert'];
   resultText.append(h('span', { textContent: text }));
@@ -94,11 +102,12 @@ export function update({ percent: p, speed, eta, stage: s }) {
   if (p != null) setPercent(p);
   stats.textContent = finishing ? '' : [speed ? `${formatBytes(speed)}/s` : '', formatEta(eta)].filter(Boolean).join(', ');
   pauseButton.disabled = cancelButton.disabled = finishing;
-  if (s.endsWith('Changing speed') || s.endsWith('Removing sound')) pauseButton.disabled = true; // ffmpeg after the download: cancel only
+  if (s.endsWith('Changing speed') || s.endsWith('Removing sound') || s.endsWith('Removing music') || s.endsWith('Sharpening')) pauseButton.disabled = true; // ffmpeg after the download: cancel only
 }
 
 export function showPaused(onResume, onDiscard) {
   paused = { onResume, onDiscard };
+  setTitle();
   result.hidden = true;
   stage.textContent = 'Paused';
   stats.textContent = '';
@@ -109,16 +118,16 @@ export function showPaused(onResume, onDiscard) {
 
 // A finished download: what was saved, its file name and picture, Open first. final: see showResult;
 // it also offers "New link".
-export function done({ file, format, quality, note, clip, size, muted }, { thumb = '', final = false } = {}) {
-  const what = `${clip ? 'clip' : 'video'}${muted ? ' without sound' : ''}`;
+export function done({ file, format, quality, note, clip, size, muted, music }, { thumb = '', final = false } = {}) {
+  const what = `${clip ? 'clip' : 'video'}${muted ? ' without sound' : music ? ' without music' : ''}`;
   const mb = size ? ` (${formatBytes(size)})` : '';
   const text =
     format === 'image' ? `Saved ${quality && quality !== 'Image' ? quality.toLowerCase() : 'thumbnail'}${mb}.` // story, photo, profile picture, banner
     : format === 'slideshow' ? `Saved ${quality}${mb}.` // "Saved 9 images"
-    : format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${mb}.`
-    : `Saved ${['Slideshow', 'Story', 'Photo', 'Post'].includes(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
+    : format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${music ? ' without music' : ''}${mb}.`
+    : `Saved ${/^(Sharpened )?(Slideshow|Story|Photo|Post)$/.test(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
   const buttons = [
-    ['Open', () => window.api.openFile(file), final ? 'primary' : 'secondary'],
+    ['Open', () => openFile(file), final ? 'primary' : 'secondary'],
     ['Show in folder', () => window.api.showFile(file)],
   ];
   if (final) buttons.push(['New link', onNewLink, 'ghost']);
@@ -131,11 +140,13 @@ export function dismissFinal() {
 }
 
 // Playlist summary: "Downloaded 10 of 12." plus each skipped item with its reason, and the folder
-// they went to (`file`: the last one saved).
-export function batchDone({ done, total, skipped, cancelled, file }) {
+// they went to (`file`: the last one saved). final: see showResult.
+export function batchDone({ done, total, skipped, cancelled, file }, final = false) {
   const text = `${cancelled ? 'Download canceled. ' : ''}Downloaded ${done} of ${total}.`;
   const note = skipped.map((s) => `Skipped "${s.title}": ${s.reason}`).join('\n');
-  showResult(done > 0 && !cancelled ? 'success' : 'error', text, note, file && done > 0 ? [['Show in folder', () => window.api.showFile(file)]] : []);
+  const buttons = file && done > 0 ? [['Show in folder', () => window.api.showFile(file)]] : [];
+  if (final) buttons.push(['New link', onNewLink, 'ghost']);
+  showResult(done > 0 && !cancelled ? 'success' : 'error', text, note, buttons, { final });
 }
 
 // `update`: "Update engine and retry", when an engine update may fix the error. `scroll`: false when
@@ -144,12 +155,14 @@ export function error(message, retry, update, scroll = true) {
   showResult('error', message, '', update ? [['Update engine and retry', update]] : [['Retry', retry]], { scroll });
 }
 
-export function canceled(retry) {
-  showResult('error', 'Download canceled.', '', retry ? [['Try again', retry]] : []);
+// local: a file on this device, which was being saved.
+export function canceled(retry, local = false) {
+  showResult('error', local ? 'Save canceled.' : 'Download canceled.', '', retry ? [['Try again', retry]] : []);
 }
 
 export function hide() {
   paused = null;
+  setTitle();
   block.hidden = true;
   result.hidden = true;
 }

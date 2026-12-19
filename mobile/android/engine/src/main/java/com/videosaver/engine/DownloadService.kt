@@ -30,6 +30,8 @@ class DownloadService : Service() {
         private const val EXTRA_TEXT = "text"
         private const val EXTRA_PERCENT = "percent"
         private const val EXTRA_PAUSED = "paused"
+        private const val EXTRA_PAUSABLE = "pausable"
+        private const val EXTRA_CANCELABLE = "cancelable"
 
         /** Set by the plugin: "pause", "resume" or "cancel" from the notification buttons. */
         var onAction: ((String) -> Unit)? = null
@@ -46,20 +48,22 @@ class DownloadService : Service() {
 
         /**
          * Shows or updates the ongoing notification (starts the service the first time). percent < 0: indeterminate.
+         * pausable/cancelable=false leave out Pause/Cancel while the app's own buttons are off.
          * On the main thread, like stop() and the service's own callbacks, so their state never races.
          */
-        fun update(context: Context, title: String, text: String, percent: Int, paused: Boolean) = main.post {
+        fun update(context: Context, title: String, text: String, percent: Int, paused: Boolean, pausable: Boolean, cancelable: Boolean) = main.post {
             stopping?.let(main::removeCallbacks) // a download right after the last one keeps the service
             stopping = null
             val intent = Intent(context, DownloadService::class.java)
                 .putExtra(EXTRA_TITLE, title).putExtra(EXTRA_TEXT, text).putExtra(EXTRA_PERCENT, percent).putExtra(EXTRA_PAUSED, paused)
+                .putExtra(EXTRA_PAUSABLE, pausable).putExtra(EXTRA_CANCELABLE, cancelable)
             if (!running) {
                 // Android 12+ refuses this while the app is in the background with no service running: the
                 // download then goes on without the notification (a throw here would close the app).
                 running = runCatching { androidx.core.content.ContextCompat.startForegroundService(context, intent) }.isSuccess
             } else {
                 NotificationManagerCompat.from(context).apply {
-                    if (areNotificationsEnabled()) notify(ID, build(context, title, text, percent, paused))
+                    if (areNotificationsEnabled()) notify(ID, build(context, title, text, percent, paused, pausable, cancelable))
                 }
                 runCatching { context.startService(intent.setAction("wake")) } // keeps the wake lock in step with paused/active
             }
@@ -85,7 +89,7 @@ class DownloadService : Service() {
             PendingIntent.getActivity(context, 0, it.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
-        fun build(context: Context, title: String, text: String, percent: Int, paused: Boolean) =
+        fun build(context: Context, title: String, text: String, percent: Int, paused: Boolean, pausable: Boolean, cancelable: Boolean) =
             NotificationCompat.Builder(context, CHANNEL_PROGRESS)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setContentTitle(title)
@@ -96,8 +100,10 @@ class DownloadService : Service() {
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setProgress(100, percent.coerceIn(0, 100), percent < 0 && !paused)
                 .setContentIntent(openApp(context))
-                .addAction(if (paused) action(context, "resume", "Resume") else action(context, "pause", "Pause"))
-                .addAction(action(context, "cancel", "Cancel"))
+                .apply {
+                    if (paused) addAction(action(context, "resume", "Resume")) else if (pausable) addAction(action(context, "pause", "Pause"))
+                    if (cancelable) addAction(action(context, "cancel", "Cancel"))
+                }
                 .build()
     }
 
@@ -112,7 +118,10 @@ class DownloadService : Service() {
                 val paused = intent?.getBooleanExtra(EXTRA_PAUSED, false) ?: false
                 if (a == null) {
                     channels(this)
-                    val n = build(this, intent?.getStringExtra(EXTRA_TITLE) ?: "Downloading", intent?.getStringExtra(EXTRA_TEXT) ?: "", intent?.getIntExtra(EXTRA_PERCENT, -1) ?: -1, paused)
+                    val n = build(
+                        this, intent?.getStringExtra(EXTRA_TITLE) ?: "Downloading", intent?.getStringExtra(EXTRA_TEXT) ?: "", intent?.getIntExtra(EXTRA_PERCENT, -1) ?: -1, paused,
+                        intent?.getBooleanExtra(EXTRA_PAUSABLE, true) ?: true, intent?.getBooleanExtra(EXTRA_CANCELABLE, true) ?: true
+                    )
                     val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
                     // Refused (say, Android 15's daily limit is used up): no notification, rather than a crash.
                     if (runCatching { ServiceCompat.startForeground(this, ID, n, type) }.isFailure) {

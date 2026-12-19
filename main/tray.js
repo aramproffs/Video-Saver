@@ -9,20 +9,32 @@ function tooltip(n) {
   tray.setToolTip(n ? `Media Saver: ${n} active download${n > 1 ? 's' : ''}` : 'Media Saver: no active downloads');
 }
 
-// Quitting mid-download asks first; the download then shows as Interrupted with Resume next time.
-async function quit() {
-  if (activity.count()) {
+// Quitting mid-download (here, by closing the window or Cmd+Q: main.js) asks first; the download then shows as
+// Interrupted with Resume next time. Downloads waiting in Up next are not kept, which it says too.
+let asking = false;
+async function ask() {
+  if (asking) return false;
+  const running = activity.count();
+  const queued = activity.waiting();
+  if (running || queued) {
     const win = appWindow.get();
+    asking = true;
+    if (win && !win.isVisible()) appWindow.show(); // hidden in the tray: the question would be hidden with it
     const { response } = await dialog.showMessageBox(win, {
       type: 'question',
       buttons: ['Quit', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
-      message: 'A download is in progress.',
-      detail: 'Quit anyway? You can resume it the next time you open the app.',
-    });
-    if (response !== 0) return;
+      message: running ? 'A download is in progress.' : `${queued === 1 ? 'A download is' : `${queued} downloads are`} waiting in Up next.`,
+      detail: ['Quit anyway?', running && 'You can resume it the next time you open the app.', queued && `Up next (${queued}) is not kept: add ${queued === 1 ? 'it' : 'them'} again after.`].filter(Boolean).join(' '),
+    }).finally(() => (asking = false));
+    if (response !== 0) return false;
   }
+  return true;
+}
+
+async function quit() {
+  if (!(await ask())) return;
   appWindow.allowQuit();
   app.quit();
 }
@@ -38,4 +50,4 @@ async function create() {
   activity.on('count', tooltip);
 }
 
-module.exports = { create, quit };
+module.exports = { create, quit, ask };

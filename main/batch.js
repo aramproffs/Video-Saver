@@ -7,7 +7,8 @@ let batch = null; // { cancelled, wake } while a playlist download runs
 
 // Downloads playlist items one after another with the same options. Items that fail (private,
 // removed, or still failing after retries) are skipped and reported at the end. Pause holds the
-// batch on the current item until resume() or cancel().
+// batch on the current item until resume() or cancel(). An item may have options of its own (`opts`: links of
+// different sites saved together, whose qualities differ).
 // The queue is saved after every step (queue-store), so after a crash `from` continues where it
 // stopped: the same position, counts and half-done item.
 async function run(items, opts, send, from = {}) {
@@ -33,7 +34,7 @@ async function run(items, opts, send, from = {}) {
         queue.update({ index: i + 1, entryId: null, done });
         continue;
       }
-      const entry = earlier || store.add({ status: 'downloading', url: item.url, videoId: item.id, title: item.title, opts, dir });
+      const entry = earlier || store.add({ status: 'downloading', url: item.url, videoId: item.id, title: item.title, opts: { ...opts, ...item.opts }, dir });
       queue.update({ index: i, entryId: entry.id });
       let r = await jobs.run(entry, itemSend);
       while (r.paused && !batch.cancelled) {

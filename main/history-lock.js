@@ -4,23 +4,22 @@ const settings = require('./settings');
 // Optional PIN lock for the history list. The PIN is stored as a salted scrypt hash. Unlocking lasts
 // until the app restarts or "Lock now". This hides the list in the app; settings.json itself is not encrypted.
 let unlocked = false;
-let failures = 0;
-let blockedUntil = 0;
 
 const hashOf = (pin, salt) => crypto.scryptSync(String(pin), salt, 32);
 const isSet = () => !!settings.get().pin;
 const isLocked = () => isSet() && !unlocked;
 
+// Wrong tries and the 30 s pause after 5 are saved (pinTries: { failures, until }), so restarting the app does not
+// reset them.
 function check(pin) {
   const saved = settings.get().pin;
   if (!saved) return false;
-  if (Date.now() < blockedUntil) throw new Error('Too many tries. Wait 30 seconds.');
+  const tries = settings.get().pinTries || { failures: 0, until: 0 };
+  if (Date.now() < tries.until) throw new Error('Too many tries. Wait 30 seconds.');
   const ok = crypto.timingSafeEqual(hashOf(pin, saved.salt), Buffer.from(saved.hash, 'hex'));
-  if (ok) failures = 0;
-  else if (++failures >= 5) {
-    failures = 0;
-    blockedUntil = Date.now() + 30000;
-  }
+  const failures = ok ? 0 : (tries.failures || 0) + 1;
+  if (ok && !tries.failures && !tries.until) return ok;
+  settings.save({ pinTries: failures >= 5 ? { failures: 0, until: Date.now() + 30000 } : failures ? { failures, until: 0 } : null });
   return ok;
 }
 

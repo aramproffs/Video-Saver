@@ -3,33 +3,55 @@ import { formatBytes } from '../lib/bytes.js';
 import { range as clipRange } from './clip-inputs.js';
 import { get as speedOf } from './speed-picker.js';
 import { get as muted } from './mute-option.js';
+import { get as musicRemoved } from './music-option.js';
 
 let getState = () => null;
 
-// "~53 MB" for a quality id (or 'mp3') of the loaded video, scaled to the clip when one is set; '' when
-// unknown or no single video is loaded. The quality buttons show it for each quality.
+// Bytes per second of the sound a speed change or Remove music writes (AAC 192 kbps) and yt-dlp's clip encode writes (AAC, about 128 kbps).
+const SPEED_SOUND = 24000;
+const CLIP_SOUND = 16000;
+
+// "~53 MB" for a quality id (or 'mp3', a TikTok version's id, 'sharpen' or 'sharpen20') of the loaded video; '' when
+// unknown or no single video is loaded. The quality and version buttons show it for each. A clip and a speed change are
+// re-encoded (speed-args.js), so their picture is sized by the downloader's estimate of that encode (sizes.js
+// encodedBytes: p12 a clip, p20 a speed change, s Sharpened's), which needs fewer bits per second the faster it plays;
+// their sound is the AAC that encode writes. Remove sound leaves the sound out; Remove music writes it again as AAC.
 export function forQuality(id) {
   const s = getState();
-  const total = (muted() && s?.info?.sizes?.muted?.[id]) || s?.info?.sizes?.[id]; // Remove sound: without the audio
-  if (!total) return '';
-  let bytes = total;
+  if (!s?.info) return '';
+  const seconds = s.info.duration || 0;
   const { start, end } = clipRange();
-  if ($('clip-on').checked && start != null && end > start && s.info.duration) bytes *= (end - start) / s.info.duration;
-  bytes /= speedOf() || 1; // a faster file is shorter (a slower one longer)
-  return `~${formatBytes(bytes, true)}`;
+  const clip = $('clip-on').checked && start != null && end > start && seconds > 0;
+  const part = clip ? Math.max(0, Math.min(end, seconds) - start) / seconds : 1; // an End past the video's counts as its end
+  const speed = speedOf() || 1;
+  const mute = muted();
+  // MP3 at 192 kbps: its length alone decides; an MP3 file at normal speed is copied (mp3copy: its own size),
+  // unless its music is removed.
+  if (id === 'mp3') return show((((speed === 1 && !musicRemoved() && s.info.sizes?.mp3copy) || s.info.sizes?.mp3 || 0) * part) / speed);
+  const versions = s.info.versions; // More options > Version (TikTok)
+  const v = (id === 'sharpen' || id === 'sharpen20' ? versions?.[id] : versions?.versions.find((x) => x.id === id)) || s.info.sizes?.[id]; // a file's Sharpened: its sizes
+  if (!v) return '';
+  const length = (seconds * part) / speed; // of the saved file
+  const sound = mute ? 0 : speed !== 1 || musicRemoved() ? SPEED_SOUND * length : clip ? CLIP_SOUND * length : v.audio;
+  // Sharpened: one encode (a clip's too); a clip at another speed is encoded twice, sized as the last one. Without
+  // either, the picture as TikTok or the site sends it.
+  const picture = v.s != null ? v.s * part * speed ** -0.5 : speed !== 1 ? v.p20 * part * speed ** -0.5 : clip ? v.p12 * part : v.size - v.audio;
+  return picture > 0 ? show(picture + sound) : ''; // an unknown picture size is no estimate
 }
 
-// The estimate for the chosen quality (or MP3), for the Download button.
+const show = (bytes) => (bytes > 0 ? `~${formatBytes(bytes, true)}` : '');
+
+// The estimate for the chosen quality or version (or MP3), for the Download button.
 export function text() {
   const s = getState();
   return s ? forQuality(s.format === 'mp3' ? 'mp3' : s.quality) : '';
 }
 
-// getState() returns { info, quality, format } or null when no single video is loaded;
+// getState() returns { info, quality (or the picked version's id), format } or null when no single video is loaded;
 // onChange runs when a choice that changes the size is edited.
 export function init(state, onChange) {
   getState = state;
-  for (const id of ['quality-options', 'clip-on', 'clip-start', 'clip-end', 'speed', 'mute']) {
+  for (const id of ['quality-options', 'version-options', 'clip-on', 'clip-start', 'clip-end', 'speed', 'mute', 'music']) {
     $(id).addEventListener('change', onChange);
     $(id).addEventListener('input', onChange);
   }

@@ -15,9 +15,13 @@ export function reveal(node) {
   node.classList.add('enter');
 }
 
-// A "?" help button: its tip shows on hover and keyboard focus (CSS); a tap toggles it, Esc hides it.
+// A "?" help button: its tip shows on hover and keyboard focus (CSS); a tap toggles it, Esc hides it. A tip opened
+// by a tap or the keyboard scrolls into view when it would end below the screen (a long one on a phone).
 export function helpTip(btn) {
-  btn.addEventListener('click', () => btn.classList.toggle('is-open'));
+  const tip = btn.nextElementSibling;
+  const keepInView = () => getComputedStyle(tip).display !== 'none' && tip.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  btn.addEventListener('click', () => (btn.classList.toggle('is-open'), keepInView()));
+  btn.addEventListener('focus', keepInView);
   btn.addEventListener('keydown', (e) => e.key === 'Escape' && btn.classList.add('is-closed'));
   btn.addEventListener('blur', () => btn.classList.remove('is-open', 'is-closed'));
 }
@@ -31,6 +35,7 @@ export const icons = {
   open: svg('<path d="M12 6h-6a2 2 0 0 0 -2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6"/><path d="M11 13l9 -9"/><path d="M15 4h5v5"/>'),
   more: svg('<path d="M5 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M12 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M19 12m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/>'),
   x: svg('<path d="M18 6l-12 12"/><path d="M6 6l12 12"/>'),
+  download: svg('<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/>'),
   // Stand-ins for a missing thumbnail, by what was saved.
   photo: svg('<path d="M15 8h.01"/><path d="M3 6a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v12a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-12z"/><path d="M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5"/><path d="M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3"/>'),
   user: svg('<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/>'),

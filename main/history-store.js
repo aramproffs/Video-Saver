@@ -67,25 +67,31 @@ const undoRemove = () => {
   removed = null;
 };
 // Clear keeps what it removed (in memory) so "Undo" can put it back. Unfinished downloads (running, paused,
-// interrupted) stay, with their partial files and Resume.
+// interrupted) stay, with their partial files and Resume. ids: only those finished entries (the selected rows).
 let cleared = [];
-const clear = () => {
-  cleared = all().filter((h) => h.status === 'done');
-  write(all().filter((h) => h.status !== 'done'));
+const clear = (ids) => {
+  const gone = (h) => h.status === 'done' && (!ids || ids.includes(h.id));
+  cleared = all().filter(gone);
+  write(all().filter((h) => !gone(h)));
 };
+// Put back in date order: appended at the end, they could fall past the newest 50 and be cut.
 const undoClear = () => {
-  write([...all(), ...cleared]);
+  write([...all(), ...cleared].sort((a, b) => (b.date || 0) - (a.date || 0)));
   cleared = [];
 };
+// Entries an Undo may still put back (their thumbnails must stay).
+const undoable = () => [...(removed ? [removed.entry] : []), ...cleared];
 const hasFile = (file) => all().some((h) => h.file === file);
 
-// Earlier downloads of these videos in this format whose file still exists: [{ videoId, name, date }].
-function downloaded(videoIds, format) {
+// Earlier downloads of these videos in this format whose file still exists: [{ videoId, name, date }]. pick (an MP4's
+// quality or TikTok version): only those saved in it count (entries without a saved quality always do).
+function downloaded(videoIds, format, pick) {
   const wanted = new Set(videoIds);
+  const same = (h) => !pick || [undefined, '', pick].includes(h.opts?.version || h.opts?.quality);
   return all()
-    .filter((h) => h.status === 'done' && wanted.has(h.videoId) && (h.format || 'mp4') === format && fs.existsSync(h.file))
+    .filter((h) => h.status === 'done' && wanted.has(h.videoId) && (h.format || 'mp4') === format && same(h) && fs.existsSync(h.file))
     // A locked history does not reveal file names or dates.
     .map((h) => (lock.isLocked() ? { videoId: h.videoId } : { videoId: h.videoId, name: path.basename(h.file), date: h.date }));
 }
 
-module.exports = { migrate, all, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, hasFile, downloaded };
+module.exports = { migrate, all, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, undoable, hasFile, downloaded };

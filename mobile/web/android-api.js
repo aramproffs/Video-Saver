@@ -8,7 +8,7 @@ import { App } from '@capacitor/app';
 import * as downloader from '../../downloader/index.js';
 import { sanitize } from '../../downloader/filename.js';
 import * as settings from './host/settings.js';
-import { VideoFiles, refresh } from './host/files.js';
+import { VideoFiles, refresh, workFiles } from './host/files.js';
 import * as thumbs from './host/thumbs.js';
 import { engineInit, VideoEngine, updateEngine, engineVersion } from './engine.js';
 import { needsUpdate } from '../../downloader/errors.js';
@@ -44,6 +44,8 @@ const cleanWork = () => {
   const keep = store.all().filter((h) => h.status !== 'done').map((h) => h.marker).filter(Boolean);
   return VideoFiles.cleanWork({ keep }).catch(() => {});
 };
+
+workFiles.list = () => store.all().filter((h) => h.status !== 'done' && h.marker).map((h) => `${h.marker}.part`);
 
 // Start-up. An engine that fails to start is reported by selfCheck; history and settings still open.
 const ready = (async () => {
@@ -85,10 +87,9 @@ const job = async (call, title) => {
   return withHistory(r);
 };
 background.addBatterySetting();
-links.addLinkSetting();
 setTimeout(checkForUpdate, 3000); // after start-up, so it never covers a shared link being opened
 
-let infoHold = {};
+const infoHolds = {};
 
 const unlockedOnly = () => {
   if (lock.isLocked()) throw new Error('History is locked.');
@@ -98,7 +99,7 @@ window.api = {
   getSettings: async () => (await ready, { saveDir: folderLabel(), history: await history() }),
   setTheme: async (theme) => settings.save({ theme: normalize(theme) }).theme,
   getPrefs: async () => prefs.get(),
-  setPrefs: (patch) => wrap(async () => ({ prefs: prefs.set(patch) })),
+  setPrefs: (patch) => wrap(async () => ({ prefs: prefs.set(patch) })).finally(background.prefsChanged),
 
   // Sounds: assets/sounds/ is listed at build time (scripts/build-www.js); playback is native, on the notification stream.
   soundFiles: async () => (await fetch('assets/sounds/files.json')).json(),
@@ -128,10 +129,18 @@ window.api = {
     return r.label;
   },
 
-  // A new link stops the yt-dlp still fetching the previous one.
-  fetchInfo: (url) => {
-    infoHold.cancel?.();
-    const hold = (infoHold = {});
+  // The Files button: the system file picker; the file is copied into app storage, where ffmpeg can read it.
+  pickFile: async () => {
+    // Picks a history entry still uses (Re-download, Resume) are kept, as well as the last 3.
+    const keep = store.all().map((h) => h.url?.match(/\/picked\/(\d+)\//)?.[1]).filter(Boolean);
+    const r = await VideoFiles.pickFile({ keep });
+    return r.path ? { url: `file://${r.path.split('/').map(encodeURIComponent).join('/')}`, name: r.name } : null;
+  },
+
+  // A new link stops the yt-dlp still fetching the previous one in the same link bar (slot).
+  fetchInfo: (url, slot = 0) => {
+    infoHolds[slot]?.cancel?.();
+    const hold = (infoHolds[slot] = {});
     return wrap(async () => ({ info: await downloader.fetchInfo(url, hold) }));
   },
   onProgress: (cb) => listeners.add(cb),
@@ -140,18 +149,18 @@ window.api = {
   pause: async () => jobs.pause(),
   cancel: async () => (batch.cancel(), jobs.cancel()),
   discard: async (id) => (jobs.discard(id), await cleanWork(), history()),
-  downloadBatch: (items, opts) => job(() => batch.run(items, opts, send), `Playlist: ${items.length} videos`),
+  downloadBatch: (items, opts) => job(() => batch.run(items, opts, send), `List: ${items.length} ${items.length === 1 ? 'item' : 'items'}`),
   resumeBatch: async () => batch.resume(),
   savedQueue: async () => (await ready, batch.saved()),
-  resumeQueue: () => job(() => batch.restore(send), 'Playlist download'),
+  resumeQueue: () => job(() => batch.restore(send), 'List download'),
   discardQueue: async () => (batch.discardSaved(), await cleanWork(), history()),
   playlistMore: (url, offset) => wrap(() => downloader.fetchMore(url, offset)),
 
-  downloaded: async (ids, format) => (await refresh(store.all()).catch(() => {}), store.downloaded(ids, format)),
+  downloaded: async (ids, format, pick) => (await refresh(store.all()).catch(() => {}), store.downloaded(ids, format, pick)),
   redownload: (id) => (lock.isLocked() ? Promise.resolve({ ok: false, error: 'History is locked.' }) : job(() => jobs.redownload(id, send), store.find(id)?.title)),
-  clearHistory: async () => {
+  clearHistory: async (ids) => {
     if (lock.isLocked()) return [];
-    store.clear(); // thumbnails stay until the next prune, for Undo
+    store.clear(Array.isArray(ids) ? ids : undefined); // the selected rows, else all; thumbnails stay until the next prune, for Undo
     return history();
   },
   undoClearHistory: async () => (lock.isLocked() ? [] : (store.undoClear(), history())),
@@ -190,16 +199,16 @@ window.api = {
         }
       }
       store.remove(id);
-      thumbs.prune(store.all());
+      thumbs.prune([...store.all(), ...store.undoable()]); // rows an Undo may put back keep theirs
       return { history: await history() };
     }),
   undoDeleteHistory: async () => (lock.isLocked() ? [] : (store.undoRemove(), history())),
 
   showFile: async () => VideoFiles.showFolder({ folder: settings.get().androidFolder?.uri }).catch(() => {}),
-  openFolder: async () => VideoFiles.showFolder({ folder: settings.get().androidFolder?.uri }).catch(() => {}), // Settings > General
+  openFolder: async () => VideoFiles.showFolder({ folder: settings.get().androidFolder?.uri }).catch(() => {}), // Settings > Accessibility
   openFile: async (file) => {
     const uri = entryOf(file)?.uri || finished.get(file);
-    if (uri) await VideoFiles.open({ uri, name: file }).catch(() => {});
+    return uri ? VideoFiles.open({ uri, name: file }).then(() => '', (e) => e.message) : 'This file is not in the list.';
   },
   thumbSrc: (file) => Capacitor.convertFileSrc(`file://${file}`),
   engineVersion,

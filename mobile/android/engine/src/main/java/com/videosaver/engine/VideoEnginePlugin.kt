@@ -51,12 +51,16 @@ class VideoEnginePlugin : Plugin() {
 
     /**
      * The ongoing download notification. active=false removes it and stops the foreground service.
-     * percent: 0-100, or -1 while starting or merging.
+     * percent: 0-100, or -1 while starting or merging. pausable/cancelable=false leave out a button the app has
+     * turned off (Pause while ffmpeg runs after the download, both while finishing).
      */
     @PluginMethod
     fun status(call: PluginCall) {
         if (call.getBoolean("active", false) == true) {
-            DownloadService.update(context, call.getString("title") ?: "Downloading", call.getString("text") ?: "", call.getInt("percent") ?: -1, call.getBoolean("paused", false) ?: false)
+            DownloadService.update(
+                context, call.getString("title") ?: "Downloading", call.getString("text") ?: "", call.getInt("percent") ?: -1,
+                call.getBoolean("paused", false) ?: false, call.getBoolean("pausable", true) ?: true, call.getBoolean("cancelable", true) ?: true
+            )
         } else {
             DownloadService.stop(context)
         }
@@ -248,11 +252,37 @@ class VideoEnginePlugin : Plugin() {
         call.getString("id")?.let {
             YoutubeDL.getInstance().destroyProcessById(it)
             ffmpegs.remove(it)?.destroy()
+            musics[it]?.cancel()
         }
         call.resolve()
     }
 
     private val ffmpegs = java.util.concurrent.ConcurrentHashMap<String, Process>()
+    private val musics = java.util.concurrent.ConcurrentHashMap<String, MusicRemover>()
+
+    /**
+     * Remove music's model step (MusicRemover): raw 44.1 kHz stereo float32 input, the voices written to output;
+     * "P|<0..1>" goes out as "line" events. Resolves { code, err, cancelled }; a failed run deletes output.
+     */
+    @PluginMethod
+    fun removeMusic(call: PluginCall) {
+        val id = call.getString("id") ?: return call.reject("id is required")
+        val input = File(call.getString("input") ?: return call.reject("input is required"))
+        val output = File(call.getString("output") ?: return call.reject("output is required"))
+        val reset = call.getBoolean("reset", true) ?: true
+        val job = MusicRemover(context).also { musics[id] = it }
+        scope.launch {
+            try {
+                job.run(input, output, reset) { p -> notifyListeners("line", JSObject().put("id", id).put("line", "P|$p")) }
+                call.resolve(JSObject().put("code", if (job.cancelled) 1 else 0).put("cancelled", job.cancelled))
+            } catch (e: Throwable) {
+                output.delete()
+                call.resolve(JSObject().put("code", 1).put("err", e.message ?: e.toString()).put("cancelled", job.cancelled))
+            } finally {
+                musics.remove(id)
+            }
+        }
+    }
 
     /**
      * Runs the engine's ffmpeg (the one yt-dlp uses) with args; stdout lines go out as "line" events.

@@ -6,3 +6,4 @@ mobile/android/engine/build/
 keystore.properties
 *.keystore
 *.jks
+models/

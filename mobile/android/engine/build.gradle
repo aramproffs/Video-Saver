@@ -10,6 +10,10 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         consumerProguardFiles 'consumer-rules.pro'
     }
+    // Remove music's model (MusicRemover.kt), fetched into models/ by scripts/fetch-music-model.js.
+    sourceSets {
+        main.assets.srcDirs += '../../../models'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -24,6 +28,7 @@ dependencies {
     implementation project(':capacitor-android')
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.23.2' // Remove music's model
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     implementation 'androidx.documentfile:documentfile:1.1.0'
     implementation "androidx.core:core:$androidxCoreVersion" // notifications, foreground service

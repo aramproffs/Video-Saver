@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 // <html> does not exist yet when the preload runs, so apply the theme (and the two-column setting for wide
 // windows) the moment it is created. Same mapping as renderer/lib/theme.js (the sandboxed preload cannot import it).
@@ -35,7 +35,11 @@ contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   chooseFolder: () => ipcRenderer.invoke('folder:choose'),
   openFolder: () => ipcRenderer.invoke('folder:open'),
-  fetchInfo: (url) => ipcRenderer.invoke('info:fetch', url),
+  pickFile: () => ipcRenderer.invoke('file:pick'),
+  setWaiting: (n) => ipcRenderer.send('queue:waiting', n), // Up next's count, for the question on quit
+  // A file dropped on the window: its path (the page cannot see it) goes to main like a picked one.
+  dropFile: (file) => ipcRenderer.invoke('file:drop', webUtils.getPathForFile(file)),
+  fetchInfo: (url, slot) => ipcRenderer.invoke('info:fetch', url, slot), // slot: which link bar (0 is the first)
   download: (url, opts) => ipcRenderer.invoke('download:start', url, opts),
   cancel: () => ipcRenderer.invoke('download:cancel'),
   pause: () => ipcRenderer.invoke('download:pause'),
@@ -47,9 +51,9 @@ contextBridge.exposeInMainWorld('api', {
   resumeQueue: () => ipcRenderer.invoke('queue:resume'),
   discardQueue: () => ipcRenderer.invoke('queue:discard'),
   playlistMore: (url, offset) => ipcRenderer.invoke('playlist:more', url, offset),
-  clearHistory: () => ipcRenderer.invoke('history:clear'),
+  clearHistory: (ids) => ipcRenderer.invoke('history:clear', ids),
   undoClearHistory: () => ipcRenderer.invoke('history:undo-clear'),
-  downloaded: (ids, format) => ipcRenderer.invoke('history:downloaded', ids, format),
+  downloaded: (ids, format, pick) => ipcRenderer.invoke('history:downloaded', ids, format, pick),
   redownload: (id) => ipcRenderer.invoke('history:redownload', id),
   deleteHistory: (id, deleteFile) => ipcRenderer.invoke('history:delete', id, deleteFile),
   undoDeleteHistory: () => ipcRenderer.invoke('history:undo-delete'),

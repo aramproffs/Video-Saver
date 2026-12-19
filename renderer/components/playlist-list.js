@@ -18,7 +18,10 @@ const restButton = $('playlist-rest-button');
 
 let rows = []; // { entry, input, meta }
 let running = []; // the video ids in the order the batch downloads them
+let runningRows = []; // and the row each was in when it was started (a list may hold a video twice)
 let total = null; // the list's length when known (YouTube playlists, TikTok playlists)
+let noun = 'video'; // what the list holds, as app.js names it
+let nextPage = null; // where the next page starts, when the host says (else after the rows listed)
 let locked = false; // a download is running
 let filling = false; // "Select all 132" is loading the rest
 let onChange = () => {};
@@ -64,7 +67,7 @@ async function loadMore() {
   more.disabled = range.disabled = true;
   more.classList.add('is-loading');
   moreMsg.textContent = '';
-  const r = await onMore(rows.length);
+  const r = await onMore(nextPage ?? rows.length);
   if (asked !== shown) return [];
   more.classList.remove('is-loading');
   more.disabled = range.disabled = locked || filling;
@@ -73,6 +76,7 @@ async function loadMore() {
     return [];
   }
   more.hidden = !r.hasMore;
+  nextPage = r.next ?? null;
   return add(r.entries);
 }
 
@@ -83,9 +87,12 @@ export function init(handlers) {
 }
 
 // Marks videos already downloaded in the current format; newly listed ones also start unselected.
-export function markDownloaded(ids, unselect) {
+// checked: the videos that were looked up (a new page's); the other rows keep their marks.
+export function markDownloaded(ids, unselect, checked) {
   const done = new Set(ids);
+  const asked = new Set(checked);
   for (const r of rows) {
+    if (!asked.has(r.entry.id)) continue;
     const was = r.downloaded;
     r.downloaded = done.has(r.entry.id);
     if (r.downloaded && unselect && !was && !r.picked) r.input.checked = false; // "Select all 132" keeps them
@@ -101,6 +108,7 @@ export const ids = () => rows.map((r) => r.entry.id);
 // info: { entries, total, hasMore } from the main process.
 export function show(info) {
   shown++;
+  noun = info.noun || (info.audioOnly ? 'track' : 'video'); // an Instagram profile's posts, a music site's tracks
   filling = false;
   more.classList.remove('is-loading');
   more.disabled = range.disabled = locked;
@@ -109,6 +117,7 @@ export function show(info) {
   range.value = rangeMsg.textContent = moreMsg.textContent = '';
   total = info.total || null;
   more.hidden = !info.hasMore;
+  nextPage = info.next ?? null;
   rest.hidden = true;
   add(info.entries);
   root.hidden = false;
@@ -121,7 +130,8 @@ export function hide() {
   list.replaceChildren();
 }
 
-export const selected = () => rows.filter((r) => r.input.checked).map((r) => ({ id: r.entry.id, url: r.entry.url, title: r.entry.title }));
+// row: its place in the list, so a video listed twice gets its status on the right row.
+export const selected = () => rows.flatMap((r, row) => (r.input.checked ? [{ id: r.entry.id, url: r.entry.url, title: r.entry.title, row }] : []));
 export const loaded = () => rows.length;
 
 export function setDisabled(disabled) {
@@ -132,13 +142,15 @@ export function setDisabled(disabled) {
 
 // Called when a batch starts: the ids of the videos it covers, in order. The rows are found by id, so a
 // batch from the queue marks its list only while that list is shown.
-export function startBatch(ids) {
+export function startBatch(ids, at = []) {
   running = ids;
+  runningRows = at;
 }
 
 // Per-item status from progress events: { index, status, reason }, percent while downloading.
 export function setStatus({ index, status, reason }, percent) {
-  const r = rows.find((row) => row.entry.id === running[index]);
+  const id = running[index];
+  const r = rows[runningRows[index]]?.entry.id === id ? rows[runningRows[index]] : rows.find((row) => row.entry.id === id);
   if (!r) return;
   const text = { downloading: percent != null ? `${Math.round(percent * 100)}%` : 'Downloading', paused: 'Paused', done: 'Done', skipped: 'Skipped' }[status];
   r.meta.textContent = text;
@@ -159,27 +171,42 @@ all.addEventListener('click', () => {
   rows.forEach((r) => (r.input.checked = true));
   updateCount();
   if (more.hidden) return;
-  restText.textContent = `All ${rows.length} listed videos are selected.`;
+  restText.textContent = `All ${rows.length} listed ${noun}s are selected.`;
   restButton.lastElementChild.textContent = total > rows.length ? `Select all ${total}` : 'Select the rest too';
   rest.hidden = false;
 });
 none.addEventListener('click', () => (rows.forEach((r) => (r.input.checked = false)), updateCount()));
-// Loads the remaining pages, selecting them as they come; stops if a download starts or a page fails.
-restButton.addEventListener('click', async () => {
+// Pages loaded one after another (the rest after "Select all", or up to a number typed in the box): the line under
+// the list says how far it is, and its button is Stop. A download starting or a failed page stops it too.
+let stopped = false;
+function startFilling() {
   filling = true;
-  restButton.disabled = all.disabled = none.disabled = true;
-  restButton.classList.add('is-loading');
-  while (!more.hidden && !locked) {
+  stopped = false;
+  all.disabled = none.disabled = true;
+  restButton.disabled = false;
+  restButton.lastElementChild.textContent = 'Stop';
+  rest.hidden = false;
+}
+function endFilling() {
+  filling = false;
+  all.disabled = none.disabled = more.disabled = range.disabled = restButton.disabled = locked;
+  rest.hidden = true; // done, stopped, or a page failed (its error shows under Load more)
+}
+
+// Loads the remaining pages, selecting them as they come.
+restButton.addEventListener('click', async () => {
+  if (filling) return void (stopped = true); // Stop
+  const asked = shown;
+  startFilling();
+  while (!more.hidden && !locked && !stopped) {
     const added = await loadMore();
     if (!added.length || locked) break;
     added.forEach((r) => ((r.input.checked = true), (r.picked = true)));
-    restText.textContent = `${rows.length} videos listed and selected so far.`;
+    restText.textContent = `${rows.length} ${noun}s listed and selected so far.`;
     updateCount();
   }
-  filling = false;
-  restButton.classList.remove('is-loading');
-  restButton.disabled = all.disabled = none.disabled = more.disabled = range.disabled = locked;
-  rest.hidden = true; // done, stopped by a download, or a page failed (its error shows under Load more)
+  if (asked !== shown) return; // another list is shown now
+  endFilling();
   updateCount();
 });
 more.addEventListener('click', async () => {
@@ -195,7 +222,14 @@ range.addEventListener('change', async () => {
   if (!ranges) return;
   const asked = shown;
   const last = Math.max(...ranges.map(([, to]) => to));
-  while (rows.length < last && !more.hidden && !locked && (await loadMore()).length);
+  if (rows.length < last && !more.hidden && !locked && !filling) {
+    startFilling();
+    while (rows.length < last && !more.hidden && !locked && !stopped) {
+      restText.textContent = `Listing ${noun}s up to ${last}: ${rows.length} so far.`;
+      if (!(await loadMore()).length) break;
+    }
+    if (asked === shown) endFilling();
+  }
   if (asked !== shown) return; // another link was loaded meanwhile
   rows.forEach((r, i) => (r.input.checked = inRange(ranges, i + 1)));
   updateCount();

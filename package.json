@@ -7,7 +7,7 @@
   "main": "main/main.js",
   "scripts": {
     "start": "electron .",
-    "postinstall": "node scripts/fetch-yt-dlp.js",
+    "postinstall": "node scripts/fetch-yt-dlp.js && node scripts/fetch-music-model.js",
     "dist": "electron-builder",
     "release:desktop": "electron-builder --publish always",
     "android:sync": "node scripts/build-www.js && cap sync android",
@@ -16,7 +16,8 @@
   },
   "dependencies": {
     "electron-updater": "^6.8.11",
-    "ffmpeg-static": "^5.2.0"
+    "ffmpeg-static": "^5.2.0",
+    "onnxruntime-node": "1.23.2"
   },
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
@@ -37,12 +38,21 @@
       "downloader/**",
       "renderer/**",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**",
+      "!node_modules/onnxruntime-node/bin/napi-v6/*/!(${arch})/**"
     ],
     "extraResources": [
       {
         "from": "bin",
         "to": "bin"
+      },
+      {
+        "from": "models",
+        "to": "models",
+        "filter": [
+          "*.onnx"
+        ]
       },
       {
         "from": "assets/sounds",
@@ -58,7 +68,8 @@
       "THIRD_PARTY_NOTICES.md"
     ],
     "asarUnpack": [
-      "node_modules/ffmpeg-static/**"
+      "node_modules/ffmpeg-static/**",
+      "node_modules/onnxruntime-node/bin/**"
     ],
     "publish": [
       {

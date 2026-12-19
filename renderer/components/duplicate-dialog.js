@@ -4,8 +4,10 @@ const dialog = $('dup-dialog');
 const detail = $('dup-detail');
 let answer = () => {};
 
-// match: { name, date } of the earlier download. Resolves true for "Download again".
-export function confirmDuplicate(match) {
+// match: { name, date } of the earlier download; what: what it was ("this video", "this as MP3", "this post"...).
+// Resolves true for "Download again".
+export function confirmDuplicate(match, what = 'this video') {
+  $('dup-title').textContent = `You already downloaded ${what}.`;
   const when = match.date ? ` on ${new Date(match.date).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : '';
   // A locked history sends no name or date.
   detail.textContent = match.name ? `Saved as "${match.name}"${when}.` : 'It is in your history.';

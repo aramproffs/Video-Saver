@@ -11,6 +11,7 @@ const { readPost } = require('./tiktok-page');
 const { runFfmpeg } = require('./ffmpeg');
 const { sanitize, unique } = require('./filename');
 const { tiktokTitle } = require('./title');
+const { SHARPEN } = require('./speed-args');
 
 const SIZE = { hd: [1080, 1920], normal: [720, 1280] };
 const VIDEO_TIME = 600000; // a carousel's video may take a while
@@ -38,19 +39,20 @@ async function readSlideshow(url) {
   };
 }
 
-async function saveImage(urls, file) {
+async function saveImage(urls, file, signal) {
   for (const [i, url] of urls.entries()) {
     try {
-      return await http.save(url, file);
+      return await http.save(url, file, undefined, undefined, signal);
     } catch (e) {
       if (i === urls.length - 1) throw e; // otherwise try the next mirror
     }
   }
 }
 
-// Each slide shown its own seconds (secs[i]), fitted into W x H on black; the sound loops to the end.
-function videoArgs(files, sound, secs, length, [W, H]) {
-  const fit = `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p`;
+// Each slide shown its own seconds (secs[i]), fitted into W x H on black (sharpened after the scale); the sound
+// loops to the end.
+function videoArgs(files, sound, secs, length, [W, H], sharpen) {
+  const fit = `scale=${W}:${H}:force_original_aspect_ratio=decrease,${sharpen ? `${SHARPEN},` : ''}pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p`;
   const graph = `${files.map((_, i) => `[${i}:v]${fit}[v${i}]`).join(';')};${files.map((_, i) => `[v${i}]`).join('')}concat=n=${files.length}:v=1:a=0[v]`;
   return [
     ...files.flatMap((f, i) => ['-loop', '1', '-framerate', '30', '-t', String(secs[i]), '-i', f]),
@@ -61,36 +63,42 @@ function videoArgs(files, sound, secs, length, [W, H]) {
   ];
 }
 
-// One slide as PNG and/or smaller (Normal: within 720x1280, never enlarged); JPG at high quality.
+// One slide as PNG and/or smaller (Normal: within 720x1280, never enlarged) or sharpened; JPG at high quality.
 const [NW, NH] = SIZE.normal;
-const imageArgs = (raw, normal, png) => ['-i', raw, '-frames:v', '1', ...(normal ? ['-vf', `scale=w='min(${NW},iw)':h='min(${NH},ih)':force_original_aspect_ratio=decrease`] : []), ...(png ? [] : ['-q:v', '2'])];
+const imageArgs = (raw, normal, png, sharpen) => {
+  const vf = [normal && `scale=w='min(${NW},iw)':h='min(${NH},ih)':force_original_aspect_ratio=decrease`, sharpen && SHARPEN].filter(Boolean);
+  return ['-i', raw, '-frames:v', '1', ...(vf.length ? ['-vf', vf.join(',')] : []), ...(png ? [] : ['-q:v', '2'])];
+};
 
 const mp3Args = (sound, s) => ['-i', sound, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', '-id3v2_version', '3', '-metadata', `title=${s.sound.title}`, '-metadata', `artist=${s.sound.artist}`];
 
 const stopError = (paused) => Object.assign(new Error(paused ? 'Paused' : 'Download canceled.'), paused ? { paused: true } : { cancelled: true });
 
-// opts: { slideshow: 'images' | 'video' | 'mp3', seconds, times, mute, name, quality: 'hd' | 'normal',
-// imageFormat: 'jpg' | 'png', pick: slide indexes (all when missing) }. Same shape as a video download.
+// opts: { slideshow: 'images' | 'video' | 'mp3', seconds, times, mute, name, quality: 'hd' | 'normal' | 'sharpen' (HD's, sharpened),
+// imageFormat: 'jpg' | 'png', pick: slide indexes (all when missing), ranges: for a list's photo posts instead,
+// [[from, to], ...] by slide number }. Same shape as a video download.
 // A video shows each slide for seconds (1 to 10), or for its own seconds from times: [[from, to, seconds], ...]
 // by the post's slide numbers, a later entry winning; mute leaves the sound out.
 // TikTok sound pages use the MP3 path with no images.
 function downloadSlideshow(s, opts, dir, onProgress) {
   const mode = ['video', 'mp3'].includes(opts.slideshow) ? opts.slideshow : 'images';
   const normal = opts.quality === 'normal';
+  const sharpen = opts.quality === 'sharpen';
   const img = opts.imageFormat === 'png' ? 'png' : 'jpg';
   // Each picked slide keeps its number in the post as its file name; `video`: a carousel's video file.
-  const slides = s.images.map((urls, i) => ({ urls, n: i + 1, video: s.videos?.[i] || '' })).filter(({ n }) => !Array.isArray(opts.pick) || opts.pick.includes(n - 1));
-  if (mode !== 'mp3' && !slides.length) throw new Error('Select at least one image to download.');
+  const slides = s.images.map((urls, i) => ({ urls, n: i + 1, video: s.videos?.[i] || '' })).filter(({ n }) => (Array.isArray(opts.pick) ? opts.pick.includes(n - 1) : !opts.ranges || opts.ranges.some(([from, to]) => n >= from && n <= to)));
+  if (mode !== 'mp3' && !slides.length) throw new Error(opts.ranges ? 'This photo post has none of the slides you chose.' : 'Select at least one image to download.');
   // A story, one-photo post or one picked slide is one item: one image (not a folder), a video as long as its sound.
   const single = slides.length === 1;
   const what = s.story ? 'Story' : single ? 'Photo' : 'Slideshow';
   const videos = mode === 'images' && slides.some((x) => x.video); // saved as MP4 files with the images
   const perSlide = Math.min(10, Math.max(1, Number(opts.seconds) || 3));
   const secsOf = (n) => (opts.times || []).reduce((own, [from, to, t]) => (n >= from && n <= to && t >= 0.5 && t <= 60 ? t : own), perSlide);
-  const secs = single && s.sound?.duration ? [s.sound.duration] : slides.map(({ n }) => secsOf(n));
+  // One image lasts as long as its sound; without it (none, or Remove sound), Seconds per slide.
+  const secs = single && s.sound?.duration && !opts.mute ? [s.sound.duration] : slides.map(({ n }) => secsOf(n));
   const total = Math.round(secs.reduce((sum, t) => sum + t, 0) * 10) / 10;
   const ext = { images: single ? (videos ? 'mp4' : img) : '', video: 'mp4', mp3: 'mp3' }[mode];
-  const convert = mode === 'images' && (normal || img === 'png'); // else JPEGs are saved as sent
+  const convert = mode === 'images' && (normal || sharpen || img === 'png'); // else JPEGs are saved as sent
   if (mode === 'mp3' && !s.sound) throw new Error('This slideshow has no sound.');
   // The custom name or the title alone, with (1), (2) when it is taken.
   const base = unique(dir, sanitize(opts.name || '') || sanitize(s.title, 100) || s.id, ext);
@@ -98,18 +106,19 @@ function downloadSlideshow(s, opts, dir, onProgress) {
   const work = path.join(dir, `${base}.slides-tmp`); // downloads and sound for ffmpeg, removed at the end
   const fresh = !fs.existsSync(target); // a stopped download removes only a folder it made itself
   let stop = null;
+  const halted = new AbortController(); // a cancel also stops the file being downloaded
   let ff = null;
 
-  // A slide as TikTok sends it, or through ffmpeg (from the work folder) for PNG or Normal, or when it is
+  // A slide as TikTok sends it, or through ffmpeg (from the work folder) for PNG, Normal or Sharpened, or when it is
   // no JPEG; a carousel's video (in images mode) as it is.
   async function saveSlide({ urls, video }, file) {
-    if (videos && video) return http.save(video, file, undefined, VIDEO_TIME);
-    if (!convert && !notJpeg(urls[0])) return saveImage(urls, file);
+    if (videos && video) return http.save(video, file, undefined, VIDEO_TIME, halted.signal);
+    if (!convert && !notJpeg(urls[0])) return saveImage(urls, file, halted.signal);
     const name = path.basename(file);
     const raw = path.join(work, `${name}.download`);
-    await saveImage(urls, raw);
+    await saveImage(urls, raw, halted.signal);
     if (stop) throw stop;
-    ff = runFfmpeg(imageArgs(raw, convert && normal, convert && img === 'png'), { tmp: path.join(work, `tmp-${name}`), file, seconds: 0, error: 'Could not save the images.' });
+    ff = runFfmpeg(imageArgs(raw, convert && normal, convert && img === 'png', convert && sharpen), { tmp: path.join(work, `tmp-${name}`), file, seconds: 0, error: 'Could not save the images.' });
     await ff.promise.catch((e) => Promise.reject(stop || e));
     fs.rmSync(raw, { force: true });
   }
@@ -147,31 +156,36 @@ function downloadSlideshow(s, opts, dir, onProgress) {
       if (mode === 'video') {
         const files = await saveSlides(work, 0.4, 'jpg');
         const audio = opts.mute ? null : sound; // Remove sound: a silent video
-        if (audio) await http.save(s.sound.url, audio);
-        await render(videoArgs(files, audio, secs, total, SIZE[normal ? 'normal' : 'hd']), total, 0.5, 'Making video');
+        if (audio) await http.save(s.sound.url, audio, undefined, undefined, halted.signal);
+        await render(videoArgs(files, audio, secs, total, SIZE[normal ? 'normal' : 'hd'], sharpen), total, 0.5, 'Making video');
       } else {
         onProgress({ percent: 0, stage: 'Downloading sound' });
-        await http.save(s.sound.url, sound);
+        await http.save(s.sound.url, sound, undefined, undefined, halted.signal);
         await render(mp3Args(sound, s), s.sound.duration, 0.5, 'Converting to MP3');
       }
     }
     if (stop) throw stop; // canceled or paused during the last file: nothing is kept
     fs.rmSync(work, { recursive: true, force: true });
     onProgress({ percent: 1, stage: 'Finishing' });
-    // One video of a carousel is a "post video"; several items with videos are "files".
-    const quality = { images: single ? (videos ? 'Post' : what) : `${slides.length} ${videos ? 'files' : 'images'}`, video: what, mp3: s.images.length ? `MP3 ${what}` : 'MP3' }[mode];
+    // One video of a carousel is a "post video"; several items with videos are "files". Sharpened says so
+    // ("Sharpened photo", "9 sharpened images").
+    const named = (w) => (sharpen ? `Sharpened ${w.toLowerCase()}` : w);
+    const quality = { images: single ? (videos ? 'Post' : named(what)) : `${slides.length} ${sharpen ? 'sharpened ' : ''}${videos ? 'files' : 'images'}`, video: named(what), mp3: s.images.length ? `MP3 ${what}` : 'MP3' }[mode];
     const note = mode === 'video' && !s.sound ? `This ${what.toLowerCase()} has no sound, so the video is silent.` : '';
     return { file: target, title: s.title, platform: s.site || 'TikTok', format: { images: single ? (videos ? 'mp4' : 'image') : 'slideshow', video: 'mp4', mp3: 'mp3' }[mode], quality, note, clip: false, size, muted: mode === 'video' && !!opts.mute };
   })().catch((e) => {
     // Pause too starts over on Resume (a few MB), and so does a failed try (a retry would otherwise save a
     // second copy next to it), so nothing half-done stays behind.
-    fs.rmSync(work, { recursive: true, force: true });
-    if (fresh) fs.rmSync(target, { recursive: true, force: true });
-    throw e;
+    try {
+      fs.rmSync(work, { recursive: true, force: true });
+      if (fresh) fs.rmSync(target, { recursive: true, force: true });
+    } catch {} // locked: it stays, and the error still says what went wrong
+    throw stop || e;
   });
 
   const halt = (paused) => {
     stop = stopError(paused);
+    halted.abort();
     ff?.cancel();
   };
   return { promise, cancel: () => halt(false), pause: () => halt(true), marker: base };

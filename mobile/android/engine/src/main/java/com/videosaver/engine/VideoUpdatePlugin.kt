@@ -28,12 +28,12 @@ class VideoUpdatePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var apkUrl: String? = null
 
-    /** Resolves { available, version, current }. */
+    /** Resolves { available, version, current, notes } (notes: the release's text, Markdown). */
     @PluginMethod
     fun check(call: PluginCall) {
         scope.launch {
             try {
-                val conn = URL(LATEST).openConnection() as HttpURLConnection
+                val conn = open(LATEST)
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
                 val release = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
                 val version = release.getString("tag_name").removePrefix("v")
@@ -43,7 +43,7 @@ class VideoUpdatePlugin : Plugin() {
                 val apk = Build.SUPPORTED_ABIS.firstNotNullOfOrNull { abi -> apks.find { it.getString("name").contains("-$abi-") } }
                     ?: apks.find { it.getString("name").contains("-universal-") }
                 apkUrl = apk?.getString("browser_download_url")
-                call.resolve(JSObject().put("available", apk != null && newer(version, current)).put("version", version).put("current", current))
+                call.resolve(JSObject().put("available", apk != null && newer(version, current)).put("version", version).put("current", current).put("notes", release.optString("body")))
             } catch (e: Throwable) {
                 call.reject(e.message ?: "Could not check for updates.")
             }
@@ -56,7 +56,7 @@ class VideoUpdatePlugin : Plugin() {
         scope.launch {
             try {
                 val file = File(context.cacheDir, "update.apk")
-                val conn = URL(url).openConnection() as HttpURLConnection // GitHub redirects to its file host (https)
+                val conn = open(url) // GitHub redirects to its file host (https)
                 val total = conn.contentLengthLong
                 conn.inputStream.use { input ->
                     file.outputStream().use { out ->
@@ -82,6 +82,9 @@ class VideoUpdatePlugin : Plugin() {
             }
         }
     }
+
+    // Timeouts: a stalled connection fails instead of leaving the progress standing still for good.
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 20000; readTimeout = 30000 }
 
     private companion object {
         const val LATEST = "https://api.github.com/repos/aramproffs/Video-Saver/releases/latest"

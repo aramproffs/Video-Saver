@@ -28,7 +28,7 @@ export function filter(items) {
   return items.filter(
     (h) =>
       (!q || `${h.name} ${h.title || ''}`.toLowerCase().includes(q)) &&
-      (!format.value || (h.format || 'mp4') === format.value) &&
+      (!format.value || (h.format || h.opts?.format || 'mp4') === format.value) &&
       (!from || (h.date || 0) >= from)
   );
 }

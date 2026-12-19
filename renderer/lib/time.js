@@ -7,8 +7,9 @@ export function formatDuration(s) {
   return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
 }
 
-// "1:15", "0:5" (5 s) or "1:02:05" -> seconds; anything else -> null
+// "1:15", "0:5" (5 s), "1:02:05" or plain seconds ("90", "12.5") -> seconds; anything else -> null
 export function parseTime(text) {
+  if (/^\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
   const m = text.trim().match(/^(?:(\d+):)?(\d+):([0-5]?\d)$/);
   if (!m) return null;
   const [, h = 0, mm, ss] = m;

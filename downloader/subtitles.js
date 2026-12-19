@@ -30,12 +30,12 @@ function subtitleArgs(subs) {
 }
 
 // yt-dlp keeps the subtitle file it embedded when --write-subs is given; "Embed in video" should leave only the video.
-function removeEmbeddedLeftovers(file) {
+function removeEmbeddedLeftovers(file, code) {
   const dir = path.dirname(file);
   const base = path.basename(file, path.extname(file));
   try {
     for (const name of fs.readdirSync(dir)) {
-      if (name.startsWith(`${base}.`) && /\.(vtt|srt|ttml|srv\d|json3)$/.test(name)) fs.rmSync(path.join(dir, name), { force: true });
+      if (name.startsWith(`${base}.${code}.`) && /^(vtt|srt|ttml|srv\d|json3)$/.test(name.slice(`${base}.${code}.`.length))) fs.rmSync(path.join(dir, name), { force: true });
     }
   } catch {}
 }

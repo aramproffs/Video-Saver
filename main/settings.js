@@ -38,11 +38,18 @@ function save(patch) {
   return data;
 }
 
+// Written next to it, then swapped in, so a crash or power cut never leaves half a file (the history with it). A
+// failed write (disk full, the file held by another program) is tried again.
 function flush() {
   clearTimeout(timer);
   timer = null;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 2));
+    fs.renameSync(`${file}.tmp`, file);
+  } catch {
+    timer = setTimeout(flush, 5000);
+  }
 }
 
 app.on('will-quit', () => timer && flush());

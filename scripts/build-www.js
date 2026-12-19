@@ -14,7 +14,7 @@ const web = path.join(root, 'mobile', 'web');
 // downloader/ for mobile/web/, and main/'s storage pieces for mobile/web/host/.
 const SHIMS = { fs: 'fs', path: 'path', events: 'events', crypto: 'crypto', electron: 'electron', child_process: 'empty' };
 const SWAPS = {
-  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js', http: 'http.js', ffmpeg: 'ffmpeg.js', 'cookie-store': 'cookie-store.js' },
+  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js', http: 'http.js', ffmpeg: 'ffmpeg.js', 'cookie-store': 'cookie-store.js', 'music-model': 'music-model.js' },
   main: { settings: 'host/settings.js', thumbs: 'host/thumbs.js', publish: 'host/publish.js' },
 };
 const androidHost = {
@@ -47,7 +47,7 @@ esbuild
     target: 'es2022',
     plugins: [androidHost],
     inject: [path.join(web, 'shims', 'buffer.js')], // global Buffer for main/history-lock.js
-    define: { 'process.pid': '0' }, // main/jobs.js names its folder probe file after it
+    define: { 'process.pid': '0', 'process.platform': '"android"' }, // main/jobs.js names its folder probe file after the first; downloader/filename.js
     logLevel: 'warning',
   })
   .then(() => console.log('www/ assembled: renderer/ + mobile/web/android-api.js bundle'))

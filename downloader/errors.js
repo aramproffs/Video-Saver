@@ -1,5 +1,5 @@
 // [pattern, message, field]. The field names the box the error is shown at in the app
-// (url, quality, subs, thumbnail, clip, speed, mute, filename, folder); null means no single box.
+// (url, quality, subs, thumbnail, clip, speed, mute, music, version, filename, folder); null means no single box.
 // Order matters: network failures, a missing format and a region block also contain "not available",
 // and YouTube's bot check also says "sign in".
 const UPDATE = 'Could not read this link. The site may have changed: update the download engine and try again.';
@@ -18,11 +18,12 @@ const rules = [
   [/http error 429|too many requests/i, 'Too many requests. Wait a minute and try again.', 'url'],
   [/log ?in (is )?required|requires? (a )?(log ?in|sign.?in|account)|log ?in to|sign in to|need to (log|sign) in|logged.?in|account credentials|members.only|registered users|authentication/i, 'This video needs a signed-in account. Add cookies in Settings, then try again.', 'url'],
   [/available in your (country|region)|geo.?restrict|blocked it in your country|not available from your location|in your region/i, 'This video is blocked in your country or region.', 'url'],
-  [/unsupported url|not a valid url/i, 'This link is not supported. Paste a link to a video, song, post, playlist or profile.', 'url'],
+  [/unsupported url|not a valid url/i, 'This link is not supported. Paste a link to a video, sound, post, playlist or profile.', 'url'],
   [/cloudflare/i, 'This site blocks downloads with a bot check (Cloudflare) right now. Try again later.', 'url'],
   [/does not have an? [\w ]+ tab/i, 'This channel does not have that tab. Paste the channel link itself, or a link to one of its playlists.', 'url'],
   [/unable to extract|report this issue|latest version|no working app info|nsig|signature extraction|http error 403/i, UPDATE, 'url'],
-  [/unavailable|been removed|not available|does not exist|no longer|unable to find video/i, 'This video was removed or is unavailable.', 'url'],
+  [/unavailable|been removed|not available|does not exist|no longer|unable to find video|unable to download (web ?page|json metadata).*http error (404|410)/i, 'This video was removed or is unavailable.', 'url'],
+  [/unable to obtain file audio codec/i, 'This video has no sound to save as MP3.', 'thumbnail'],
   [/no space left/i, 'Not enough disk space in the save folder.', 'folder'],
   [/permission denied|errno 13|access is denied/i, 'Cannot write to the save folder. Choose another folder.', 'folder'],
 ];
@@ -35,10 +36,20 @@ const OWN = {
   [NO_SIGN_IN]: 'url',
   'Could not change the speed of this file.': 'speed',
   'Could not remove the sound from this file.': 'mute',
+  'Could not remove the music from this file.': 'music',
+  'This video has no sound to remove the music from.': 'music',
+  'Could not sharpen this file.': 'version',
   'Video info is missing. Paste the link again.': 'url',
   'Live streams cannot be downloaded.': 'url',
   'This post has no video.': 'url',
   'This video has no thumbnail to download.': 'thumbnail',
+  'Could not sharpen this thumbnail.': 'thumbQuality',
+  'This photo post has none of the slides you chose.': null,
+  // ffmpeg steps that fail the same way each time: not tried again
+  'Could not make the slideshow file.': null,
+  'Could not save the images.': null,
+  'Could not save the profile picture.': null,
+  'Could not save the banner.': null,
   'This link does not point to a video.': 'url',
   'The save folder does not exist or cannot be written to. Choose another folder.': 'folder',
   'This story could not be loaded. If it is private, add cookies in Settings. It may also have expired (stories last 24 hours).': 'url',
@@ -56,6 +67,14 @@ const OWN = {
   'Facebook did not show this photo. It may be private or removed, or Facebook is limiting requests: try again in a minute.': 'url',
   'Facebook did not show this post. It may be private or removed, or Facebook is limiting requests: try again in a minute.': 'url',
   'This post has no photos or videos.': 'url',
+  // Files on this device (local-file.js)
+  'This file was moved or deleted. Choose it again with Files.': 'url',
+  'This file is not a video, picture or sound Media Saver can read.': 'url',
+  'This video has no sound to save as MP3.': 'thumbnail',
+  'This file has no picture to save.': 'thumbnail',
+  'Could not save this file.': null,
+  'Select at least one image to download.': null,
+  'yt-dlp is missing. Reinstall the app.': null,
 };
 const fieldOf = (msg) => OWN[msg] ?? rules.find((r) => r[1] === msg)?.[2] ?? null;
 

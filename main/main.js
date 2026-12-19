@@ -35,6 +35,7 @@ store.migrate();
 const binaries = require('../downloader/binaries');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
+const activity = require('./activity');
 app.on('second-instance', () => appWindow.show());
 const tray = require('./tray');
 const windowState = require('./window-state');
@@ -97,10 +98,17 @@ function createWindow() {
   const keepRunning = () => (mac || prefs.get().minimizeToTray) && !appWindow.quitting();
   win.on('minimize', () => !mac && keepRunning() && win.hide());
   win.on('close', (e) => {
-    if (!keepRunning()) return;
+    if (keepRunning()) {
+      e.preventDefault();
+      return win.hide();
+    }
+    // Closing quits: mid-download (or with Up next waiting) it asks first, like the tray's Quit.
+    if (appWindow.quitting() || (!activity.count() && !activity.waiting())) return;
     e.preventDefault();
-    win.hide();
+    tray.quit();
   });
+  win.on('session-end', appWindow.allowQuit); // Windows shutting down or logging off: no question
+
   // A dropped link must never navigate the app away from its own page.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -118,8 +126,13 @@ app.whenReady().then(() => {
   app.on('activate', () => (BrowserWindow.getAllWindows().length ? started && appWindow.show() : createWindow()));
 });
 
-// Cmd+Q, the Dock's Quit or a shutdown: the window's close must not turn into a hide.
-app.on('before-quit', appWindow.allowQuit);
+// Cmd+Q, the Dock's Quit or a shutdown: the window's close must not turn into a hide. Mid-download (or with Up
+// next waiting) it asks first, as the tray's Quit does (Windows emits none of this on shutdown).
+app.on('before-quit', (e) => {
+  if (appWindow.quitting() || (!activity.count() && !activity.waiting())) return appWindow.allowQuit();
+  e.preventDefault();
+  tray.quit();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

@@ -1,21 +1,58 @@
 // Estimated download size (bytes) per quality option, from the format list yt-dlp already returned.
-// It mirrors the selectors: the best video up to the cap (H.264 preferred at equal size) plus the best audio.
-const { capOf } = require('./qualities');
+// It mirrors the selectors: the best video up to the cap (H.264 preferred at equal size) plus the best audio;
+// TikTok's HD and Normal as formats.js picks them. Each option gets sizesOf's numbers, which size-estimate.js turns
+// into the size of what is saved (a clip, another speed, Remove sound).
+const { capOf, SHARPEN_MAX } = require('./qualities');
+const { tiktokPicks, kbps } = require('./formats');
 const isVideo = (f) => f.vcodec && f.vcodec !== 'none';
 const hasAudio = (f) => f.acodec && f.acodec !== 'none';
 const h264 = (f) => /^(avc1|h264)/i.test(f.vcodec || '');
-// TikTok's own H.264 copy ("play") comes with no size or bitrate; the bt= in its link is the bitrate in 1024 bit/s.
-const kbps = (f) => f.tbr || (Number(/[?&]bt=(\d+)/.exec(f.url || '')?.[1]) || 0) * 1.024;
 const bytesOf = (f, seconds) => f.filesize || f.filesize_approx || kbps(f) * 125 * seconds;
+// The separate sound merged with a video-only format: AAC first, then the higher bitrate.
+const audioOf = (formats) => formats.filter((f) => hasAudio(f) && !isVideo(f)).sort((a, b) => /mp4a/.test(b.acodec) - /mp4a/.test(a.acodec) || (b.abr || 0) - (a.abr || 0))[0];
+
+// The sound inside a file with video (bytes): its abr, else a fifth of its bitrate up to 80 kbps (TikTok gives no abr;
+// its files carry 32 to 130 kbps of sound).
+function soundBytes(f, seconds) {
+  if (!hasAudio(f) || !isVideo(f) || !seconds) return 0;
+  const bytes = bytesOf(f, seconds);
+  return Math.min(bytes, (f.abr || Math.min(80, (0.2 * bytes * 8) / seconds / 1000)) * 125 * seconds);
+}
+
+// The picture's size (bytes) after one of the app's x264 encodes (speed-args.js) of file f: 'p12' a clip (Sharpened's
+// settings), 'p20' a speed change (CRF 20), 's12' Sharpened, 's20' Sharpened CRF 20. Measured on 19 videos (TikTok's own
+// copies, uploads it keeps as they are, YouTube in H.264 and AV1): from TikTok it grows about `grow` times from an
+// H.265 copy (starved of bits, where the encode keeps every flaw) and `growAvc` times from an H.264 one, which ends
+// near `cap` bits per pixel each second however high its own bitrate (an upload kept as it is); other sites' pictures
+// end near `siteCap` bits per pixel each second whatever their codec and bitrate (unless that low a bitrate grows to
+// less). Half were within 20%; the worst 37% below and 71% above (TikTok, a busy picture at 60 fps).
+const ENCODES = { p12: [11.84, 4.16, 12.05, 5.24], p20: [3.74, 1.75, 5.53, 1.99], s12: [17.19, 5.45, 14.59, 14.59], s20: [4.74, 2.11, 6.39, 6.39] };
+const EFFICIENT = /^(h265|hevc|hvc1|hev1|bytevc1|vp0?9|av01|av1)/i;
+function encodedBytes(f, seconds, encode, tiktok) {
+  if (!seconds) return 0;
+  const [grow, growAvc, cap, siteCap] = ENCODES[encode];
+  const efficient = EFFICIENT.test(f.vcodec || '');
+  const picture = (Math.max(0, bytesOf(f, seconds) - soundBytes(f, seconds)) * 8) / seconds; // bits per second
+  const ceiling = (tiktok ? (efficient ? Infinity : cap) : siteCap) * (f.width * f.height || Infinity);
+  const bits = Math.min((efficient ? grow : growAvc) * picture, ceiling);
+  return Math.round((bits / 8) * seconds);
+}
+
+// One option's sizes: as downloaded (with its sound; `audio`: the separate sound file merged with a video-only one),
+// its sound alone, and its picture after a clip's (p12) and a speed change's (p20) encode.
+const sizesOf = (v, audio, seconds, tiktok) =>
+  v && {
+    size: bytesOf(v, seconds) + (hasAudio(v) || !audio ? 0 : bytesOf(audio, seconds)),
+    audio: hasAudio(v) ? soundBytes(v, seconds) : audio ? bytesOf(audio, seconds) : 0,
+    p12: encodedBytes(v, seconds, 'p12', tiktok),
+    p20: encodedBytes(v, seconds, 'p20', tiktok),
+  };
 
 function estimateSizes(raw, key, qualities, vertical) {
   const seconds = raw.duration || 0;
   const formats = raw.formats || [];
   const dim = vertical ? 'width' : 'height';
-  const audio = formats
-    .filter((f) => hasAudio(f) && !isVideo(f))
-    .sort((a, b) => /mp4a/.test(b.acodec) - /mp4a/.test(a.acodec) || (b.abr || 0) - (a.abr || 0))[0];
-  const total = (v) => (v ? bytesOf(v, seconds) + (hasAudio(v) || !audio ? 0 : bytesOf(audio, seconds)) : 0);
+  const audio = audioOf(formats);
   // Same order as the yt-dlp sort we pass (-S res,fps,vcodec:h264,acodec:aac): a combined H.264+AAC
   // file wins over video-only at the same resolution and frame rate, then the larger one.
   // Direct https files are preferred over streamed (m3u8) copies, whose size is only a rough guess.
@@ -33,20 +70,15 @@ function estimateSizes(raw, key, qualities, vertical) {
           direct(b) - direct(a) ||
           bytesOf(b, seconds) - bytesOf(a, seconds)
       )[0];
-  const worst = () =>
-    formats.filter((f) => isVideo(f) && f.height).sort((a, b) => a.height - b.height || h264(b) - h264(a) || (a.tbr || 0) - (b.tbr || 0))[0];
+  const tiktok = key === 'tiktok' ? tiktokPicks(formats) : null;
 
-  // Without its sound (Remove sound): the video stream alone; a file with its sound in it loses its audio bitrate.
-  const silent = (v) => (!v ? 0 : hasAudio(v) ? Math.max(0, bytesOf(v, seconds) - (v.abr || 0) * 125 * seconds) : bytesOf(v, seconds));
-
-  // MP3 is encoded at 192 kbps: 24,000 bytes per second. `muted`: each quality's size without its sound.
-  const sizes = { mp3: seconds * 24000, muted: {} };
-  for (const q of qualities) {
-    const v = key === 'tiktok' ? (q.id === 'hd' ? best(0) : worst()) : best(q.id === 'best' ? 0 : capOf(Number(q.id)));
-    sizes[q.id] = total(v);
-    sizes.muted[q.id] = silent(v);
-  }
+  // MP3 is encoded at 192 kbps: 24,000 bytes per second.
+  const sizes = { mp3: seconds * 24000 };
+  for (const q of qualities) if (!/^sharpen/.test(q.id)) sizes[q.id] = sizesOf(tiktok ? tiktok[q.id] : best(q.id === 'best' ? 0 : capOf(Number(q.id))), audio, seconds, !!tiktok) || null;
+  // Sharpened and Sharpened CRF 20 (not TikTok's: tiktok-versions.js): the encoded picture, and the sound it keeps.
+  const hd = !tiktok && best(capOf(SHARPEN_MAX));
+  if (hd) for (const [id, encode] of [['sharpen', 's12'], ['sharpen20', 's20']]) sizes[id] = { s: encodedBytes(hd, seconds, encode, false), audio: sizesOf(hd, audio, seconds, false).audio };
   return sizes;
 }
 
-module.exports = { estimateSizes };
+module.exports = { estimateSizes, sizesOf, encodedBytes, soundBytes, bytesOf, audioOf };

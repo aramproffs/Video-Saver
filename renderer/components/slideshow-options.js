@@ -1,6 +1,6 @@
 import { $, helpTip } from '../lib/dom.js';
 import { formatDuration } from '../lib/time.js';
-import { parseSlideTimes, SLIDE_TIMES_ERROR } from '../lib/range.js';
+import { parseRange, parseSlideTimes, RANGE_ERROR, SLIDE_TIMES_ERROR } from '../lib/range.js';
 
 const root = $('slideshow');
 const legend = $('slideshow-legend');
@@ -12,6 +12,9 @@ const seconds = $('slide-seconds');
 const timesBox = $('slide-times-section');
 const times = $('slide-times');
 const timesMsg = $('slide-times-msg');
+const rangeBox = $('slide-range-section');
+const range = $('slide-range');
+const rangeMsg = $('slide-range-msg');
 const mp3 = options.querySelector('input[value="mp3"]');
 const videoChoice = options.querySelector('input[value="video"]');
 let info = null; // the slideshow shown, or { list: true } for the photo posts in a TikTok or Instagram list
@@ -35,14 +38,22 @@ export const secondsShown = () => !secondsBox.hidden; // it sits in More options
 export const ext = () => ({ images: single() ? (pickedVideos() ? 'mp4' : choices().image) : '', video: 'mp4', mp3: 'mp3' })[get()]; // '' = a folder
 export const label = () => (get() !== 'images' ? LABEL[get()] : single() ? (pickedVideos() ? 'Download video' : 'Download image') : `Download ${count()} ${pickedVideos() ? 'files' : 'images'}`);
 
-// "Seconds for specific slides" (a post's video of 2+ slides): { times: [[from, to, seconds], ...] } by the
-// post's slide numbers, [] when empty or hidden, or { error }.
+// "Seconds for specific slides" (a post's video of 2+ slides, or every photo post in a list):
+// { times: [[from, to, seconds], ...] } by the post's slide numbers, [] when empty or hidden, or { error }.
 export function readTimes() {
   const list = timesBox.hidden || !times.value.trim() ? [] : parseSlideTimes(times.value);
   if (!list) return { error: SLIDE_TIMES_ERROR };
   if (list.some(([, , s]) => s < 0.5 || s > 60)) return { error: 'Use 0.5 to 60 seconds per slide.' };
-  if (list.some(([from]) => from > info.slides)) return { error: `This ${what()} has ${info.slides} slides.` };
+  if (list.some(([, to]) => !info.list && to > info.slides)) return { error: `This ${what()} has ${info.slides} slides.` };
   return { times: list };
+}
+
+// "Slides to save from each photo post" (lists; a single post has slide-picker.js instead): { ranges: [[from, to], ...] }
+// by each post's slide numbers, null for all of them (empty or hidden), or { error }.
+export function readRange() {
+  if (rangeBox.hidden || !range.value.trim()) return { ranges: null };
+  const ranges = parseRange(range.value);
+  return ranges ? { ranges } : { error: RANGE_ERROR };
 }
 
 // The video's seconds: each picked slide for its own seconds (a later entry wins) or Seconds per slide.
@@ -52,10 +63,17 @@ function videoLength(list) {
   return Math.round(total * 10) / 10;
 }
 
+// One image's video lasts as long as its sound; without one (none, or Remove sound) Seconds per slide sets it.
+const ownLength = () => single() && !!info.duration && !choices().mute;
+
 export function update() {
   const mode = get();
-  secondsBox.hidden = !info || root.hidden || mode !== 'video' || single();
-  timesBox.hidden = secondsBox.hidden || !!info?.list; // per post, so not for a list's photo posts
+  secondsBox.hidden = !info || root.hidden || mode !== 'video' || ownLength();
+  timesBox.hidden = secondsBox.hidden || single(); // in a list: for each photo post
+  rangeBox.hidden = !info?.list || root.hidden || mode === 'mp3';
+  const r = readRange();
+  rangeMsg.textContent = r.error || '';
+  range.setAttribute('aria-invalid', String(!!r.error));
   const t = readTimes();
   timesMsg.textContent = t.error || '';
   times.setAttribute('aria-invalid', String(!!t.error));
@@ -63,18 +81,22 @@ export function update() {
   const { quality, image, mute } = choices();
   const img = image.toUpperCase();
   if (info.list) {
-    hint.textContent = mode === 'video' ? `Each photo post becomes a ${sizeOf(quality)} MP4 ${mute ? 'without sound' : 'with its sound'}.` : `Each photo post's images are saved as ${img} in a folder named after the post.`;
+    hint.textContent = {
+      images: `Each photo post's images are saved as ${img} in a folder named after the post. Choose slides under More options.`,
+      video: `Each photo post becomes a ${sizeOf(quality)} MP4 ${mute ? 'without sound' : 'with its sound'}. Choose slides and seconds under More options.`,
+      mp3: "Only the sound of each photo post is saved, as MP3.",
+    }[mode];
     return;
   }
   const n = count();
   const v = pickedVideos();
-  const length = single() && info.duration ? info.duration : videoLength(t.times || []);
-  const size = quality === 'normal' ? 'smaller size (within 720×1280)' : 'original quality';
+  const length = ownLength() ? info.duration : videoLength(t.times || []);
+  const size = quality === 'normal' ? 'smaller size (within 720×1280)' : quality === 'sharpen' ? 'original quality, sharpened' : 'original quality';
   const soundLength = info.duration ? ` (${formatDuration(info.duration)})` : ''; // to pick seconds per slide by
   const files = v ? [n > v && `${plural(n - v, `${img} image`)} in ${size}`, plural(v, 'MP4 video')].filter(Boolean).join(' and ') : `${n} ${img} images in ${size}`;
   hint.textContent = {
     images: single() ? (v ? 'One MP4 video, as it was posted.' : `One ${img} in ${size}.`) : `${files}, saved in a folder named after the post.`,
-    video: `${sizeOf(quality)} MP4, ${length} seconds, ${info.sound && !mute ? `with the ${what()}'s sound${single() ? '' : soundLength}` : 'no sound'}.`,
+    video: `${sizeOf(quality)}${quality === 'sharpen' ? ' sharpened' : ''} MP4, ${length} seconds, ${info.sound && !mute ? `with the ${what()}'s sound${single() ? '' : soundLength}` : 'no sound'}.`,
     mp3: info.sound ? `Sound: ${info.sound}${soundLength}.` : `This ${what()} has no sound.`,
   }[mode] + (info.more ? ` Facebook lists only the first ${info.slides} of this post's ${info.slides + info.more} photos.` : '');
 }
@@ -82,18 +104,19 @@ export function update() {
 // TikTok photo posts and stories, Instagram and Facebook photo posts: Images (Image), Video or Sound
 // only, in place of the video controls; an Instagram carousel with videos saves its files (Images and
 // videos) only. A TikTok or Instagram list ({ list: true }) gets Images or Video for the photo posts in it
-// (Video at first, as before; Images for an Instagram profile: `photos`). null hides them.
+// (Video at first, as before; Images for an Instagram profile: `photos`), or Sound only, with the slides to save
+// and their seconds set by number for every photo post (`links`: several link bars). null hides them.
 export function show(slideshow) {
   info = slideshow;
   root.hidden = !info;
-  times.value = ''; // its slide numbers belong to one post
+  times.value = range.value = ''; // their slide numbers belong to one post or list
   if (info) {
     const videos = !info.list && info.videos?.length > 0;
-    legend.textContent = info.list ? 'Save photo posts in this list as' : `Save ${what()} as`;
+    legend.textContent = info.links ? 'Save photo posts as' : info.list ? 'Save photo posts in this list as' : `Save ${what()} as`;
     imagesLabel.textContent = !info.list && info.slides === 1 ? 'Image' : videos ? 'Images and videos' : 'Images';
     options.querySelector(`input[value="${info.list && !info.photos ? 'video' : 'images'}"]`).checked = true;
     videoChoice.closest('.segment').hidden = videos;
-    mp3.closest('.segment').hidden = !!info.list || videos;
+    mp3.closest('.segment').hidden = !!info.photos || videos; // Instagram's photo posts have no sound
     mp3.disabled = !info.list && !info.sound;
   }
   update();
@@ -117,17 +140,19 @@ export function init(prefs, onChange, state) {
     window.api.setPrefs({ slideSeconds: getSeconds() });
   });
   times.addEventListener('change', update);
+  range.addEventListener('change', update);
   helpTip($('slide-times-btn'));
+  helpTip($('slide-range-btn'));
 }
 
-// A download started with unreadable slide times: the message and the box, in "More options".
-export function focusTimes() {
+// A download started with unreadable slides or slide times: the message and the box, in "More options".
+export function focusError() {
   update();
   timesBox.closest('details').open = true;
-  times.focus();
+  (readRange().error ? range : times).focus();
 }
 
 export function setDisabled(disabled) {
   root.disabled = disabled;
-  seconds.disabled = times.disabled = disabled;
+  seconds.disabled = times.disabled = range.disabled = disabled;
 }

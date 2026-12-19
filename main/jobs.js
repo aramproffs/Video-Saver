@@ -12,6 +12,9 @@ const prefs = require('./prefs');
 const { publish } = require('./publish');
 let job = null;
 
+// A file on this device (the Files button) is saved, not downloaded: `local` on a result picks the words for it.
+const local = (entry) => /^file:/i.test(entry.url || '');
+
 // Runs or resumes the download a history entry describes. Results come back as plain values for the renderer.
 async function run(entry, send) {
   if (job) return { ok: false, error: 'Another download is running.' };
@@ -24,7 +27,8 @@ async function run(entry, send) {
     let j = null;
     let stopped = false;
     const hold = {};
-    const promise = (downloader.infoOf(entry.url) ? Promise.resolve() : downloader.fetchInfo(entry.url, hold)).then(() => {
+    // Info read over an hour ago for a photo post, sound or channel picture is read again: its file links expire.
+    const promise = (downloader.infoOf(entry.url) && !downloader.stale(entry.url) ? Promise.resolve() : downloader.fetchInfo(entry.url, hold)).then(() => {
       if (stopped) throw new Error('Stopped');
       // A resumed download keeps its first file name (entries from older versions had "[id]" markers).
       const base = marker && marker !== `[${entry.videoId}]` ? marker : undefined;
@@ -41,15 +45,16 @@ async function run(entry, send) {
     await publish(result); // Android: moves the file to Downloads and sets result.uri
     result.size = result.size || fs.statSync(result.file).size;
     const { file, uri, uris, format, quality, title, platform } = result; // uris: each slide (Android)
+    const music = !!result.music; // music removed (not for a list's photo posts or a video without sound)
     // "Save downloads to history" off: the entry only lived for pause and crash recovery.
     if (!prefs.get().saveHistory) store.remove(entry.id);
     else {
       const info = downloader.infoOf(entry.url);
       // A channel's banner or profile picture shows that image, not the channel's picture.
       const thumb = await thumbs.save(entry.id, info?.images?.[entry.opts?.channelImage] || info?.thumbnail);
-      store.update(entry.id, { status: 'done', file, uri, uris, format, quality, title, platform, thumb, size: result.size, date: Date.now() });
+      store.update(entry.id, { status: 'done', file, uri, uris, format, quality, title, platform, thumb, music, size: result.size, date: Date.now() });
     }
-    return { ok: true, result, history: store.list() };
+    return { ok: true, result, local: local(entry), history: store.list() };
   } catch (e) {
     if (e.paused) {
       store.update(entry.id, { status: 'paused' });
@@ -59,7 +64,7 @@ async function run(entry, send) {
       if (marker) downloader.cleanup(entry.dir, marker);
       store.remove(entry.id);
     } else store.update(entry.id, { status: 'failed' });
-    return { ok: false, error: e.message, field: fieldOf(e.message), update: needsUpdate(e.message), cancelled: !!e.cancelled, id: entry.id, title: entry.title, history: store.list() };
+    return { ok: false, error: e.message, field: fieldOf(e.message), update: needsUpdate(e.message), cancelled: !!e.cancelled, id: entry.id, title: entry.title, local: local(entry), history: store.list() };
   } finally {
     job = null;
     activity.change(-1);
@@ -103,7 +108,8 @@ function redownload(id, send) {
 function resume(id, send) {
   const entry = store.find(id);
   // A finished entry is not resumable; running it again would drop it from history on cancel.
-  return entry && entry.status !== 'done' ? run(entry, send) : { ok: false, error: 'This download is no longer in the list.' };
+  if (!entry || entry.status === 'done') return { ok: false, error: 'This download is no longer in the list.' };
+  return folderError(entry.dir) || run(entry, send); // its folder may be gone meanwhile (a drive taken out)
 }
 
 // Drops a paused or interrupted download and its .part files.

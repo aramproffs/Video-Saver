@@ -3,6 +3,8 @@ const path = require('path');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
 
+const recent = []; // kept: a notification the garbage collector takes no longer answers a click
+
 function notify(title, body, ok) {
   const p = prefs.get();
   if (!p.notifications || !Notification.isSupported()) return;
@@ -11,6 +13,8 @@ function notify(title, body, ok) {
   const silent = !(ok && p.sound && p.doneSound === 'system');
   const n = new Notification({ title, body, silent });
   n.on('click', appWindow.show);
+  recent.push(n);
+  if (recent.length > 20) recent.shift();
   n.show();
 }
 
@@ -19,10 +23,11 @@ function notifyResult(r) {
   if (r.paused || r.cancelled) return;
   if (r.batch) {
     const skipped = r.skipped.length ? ` ${r.skipped.length} skipped.` : '';
-    return notify('Playlist download finished', `Downloaded ${r.done} of ${r.total}.${skipped}`, r.done > 0);
+    return notify('List download finished', `Downloaded ${r.done} of ${r.total}.${skipped}`, r.done > 0); // also channels, profiles
   }
-  if (r.ok) return notify(`Download complete: ${path.basename(r.result.file)}`, '', true);
-  notify(`Download failed: ${r.title || 'video'}`, r.error, false);
+  // A file on this device (r.local) was saved, not downloaded.
+  if (r.ok) return notify(`${r.local ? 'Saved' : 'Download complete'}: ${path.basename(r.result.file)}`, '', true);
+  notify(`${r.local ? 'Could not save' : 'Download failed'}: ${r.title || 'video'}`, r.error, false);
 }
 
 module.exports = { notifyResult };

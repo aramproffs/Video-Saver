@@ -5,9 +5,9 @@ import { speedArgs, speedProgress, NO_AUDIO } from '../../downloader/speed-args.
 
 let seq = 0;
 
-export function applySpeed(file, factor, seconds, onProgress, stereo, mute) {
+export function applySpeed(file, factor, seconds, onProgress, stereo, mute, sharpen) {
   const id = `speed-${Date.now()}-${++seq}`;
-  const { tmp, args } = speedArgs(file, factor, stereo, mute);
+  const { tmp, args } = speedArgs(file, factor, stereo, mute, sharpen);
   let cancelled = false;
 
   const promise = (async () => {
@@ -17,6 +17,7 @@ export function applySpeed(file, factor, seconds, onProgress, stereo, mute) {
       if (p != null) onProgress(p);
     });
     try {
+      if (cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true }); // meanwhile: nothing to stop yet
       // On success the plugin swaps tmp in for the file; otherwise it deletes tmp.
       const r = await VideoEngine.ffmpeg({ id, args, tmp, file });
       if (cancelled || r.cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });

@@ -11,18 +11,22 @@ const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked')
 
 let ready;
 let updating = null;
+let target = ''; // the channel `updating` goes to
 
 // The bundled copy lives in a read-only place, so run a writable copy that `yt-dlp -U` can replace.
 function prepare() {
   ready ??= (async () => {
     if (!fs.existsSync(ytdlp)) {
       await fs.promises.mkdir(path.dirname(ytdlp), { recursive: true });
-      await fs.promises.copyFile(bundled, ytdlp);
-      await fs.promises.chmod(ytdlp, 0o755);
+      // Named only once it is whole: a copy cut short (the app closed, the disk full) would never be replaced.
+      const part = `${ytdlp}.new`;
+      await fs.promises.copyFile(bundled, part);
+      await fs.promises.chmod(part, 0o755);
       // macOS: the copy keeps a downloaded app's quarantine flag, and macOS would refuse to run it.
-      if (process.platform === 'darwin') await new Promise((resolve) => execFile('/usr/bin/xattr', ['-d', 'com.apple.quarantine', ytdlp], resolve));
+      if (process.platform === 'darwin') await new Promise((resolve) => execFile('/usr/bin/xattr', ['-d', 'com.apple.quarantine', part], resolve));
+      await fs.promises.rename(part, ytdlp);
     }
-  })().catch(() => {});
+  })().catch(() => (ready = undefined)); // the next run tries again
   return ready;
 }
 
@@ -31,6 +35,8 @@ function prepare() {
 // `@latest` also moves from a newer nightly back to stable. Resolves true when yt-dlp is current.
 // Runs started while it is replacing the file wait for it (see `idle`).
 function update(channel = 'stable') {
+  if (updating && target !== channel) return updating.then(() => update(channel)); // another channel was picked meanwhile
+  target = channel;
   updating ??= prepare()
     .then(() => new Promise((resolve) => execFile(ytdlp, ['--update-to', `${channel}@latest`], { timeout: 60000, windowsHide: true }, (e) => resolve(!e))))
     .finally(() => (updating = null));

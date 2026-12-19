@@ -53,7 +53,17 @@
         </div>
         <label class="switch desktop-only"><span>Two columns in a wide window</span><input type="checkbox" role="switch" data-pref="wideLayout" aria-describedby="wide-hint"></label>
         <p class="hint switch-hint desktop-only" id="wide-hint">Recent downloads next to the form, scrolling on their own.</p>
-        <div class="field">
+        <label class="switch desktop-only not-mac"><span>Keep running in the tray</span><input type="checkbox" role="switch" data-pref="minimizeToTray" aria-describedby="tray-hint"></label>
+        <p class="hint switch-hint desktop-only not-mac" id="tray-hint">Closing the window keeps downloads going. Quit from the tray icon.</p>
+      </section>
+
+      <section class="settings-section" id="settings-accessibility" aria-labelledby="accessibility-title">
+        <h3 class="settings-title" id="accessibility-title">Accessibility</h3>
+        <label class="switch"><span>Several links at once</span><input type="checkbox" role="switch" data-pref="multiLinks" aria-describedby="multi-links-hint"></label>
+        <p class="hint switch-hint" id="multi-links-hint">Another link bar appears each time you fill one, up to 10. Paste several links into the first bar and each one goes into its own bar. The options you choose apply to every link.</p>
+        <label class="switch"><span>Files button in place of Paste</span><input type="checkbox" role="switch" data-pref="filesButton" aria-describedby="files-hint"></label>
+        <p class="hint switch-hint" id="files-hint">Open a video, picture or sound from this device to convert it, change its speed, sharpen it or remove music.</p>
+        <div class="field" id="settings-folder">
           <span class="label" id="settings-folder-label">Save folder</span>
           <p class="settings-path" id="settings-folder-path"></p>
           <div class="setting-actions">
@@ -61,8 +71,6 @@
             <button class="btn btn-ghost" id="settings-folder-open" type="button">Open folder</button>
           </div>
         </div>
-        <label class="switch desktop-only not-mac"><span>Keep running in the tray</span><input type="checkbox" role="switch" data-pref="minimizeToTray" aria-describedby="tray-hint"></label>
-        <p class="hint switch-hint desktop-only not-mac" id="tray-hint">Closing the window keeps downloads going. Quit from the tray icon.</p>
       </section>
 
       <section class="settings-section" id="settings-notifications" aria-labelledby="notify-title">
@@ -105,6 +113,24 @@
         <div class="pin-box" id="pin-box"></div>
         <label class="switch" id="hide-lock-row" hidden><span>Hide the PIN prompt</span><input type="checkbox" role="switch" data-pref="hideLock" aria-describedby="hide-lock-hint"></label>
         <p class="hint switch-hint" id="hide-lock-hint" hidden>While locked, Recent downloads looks empty. Unlock it here.</p>
+      </section>
+
+      <section class="settings-section" aria-labelledby="music-title">
+        <h3 class="settings-title" id="music-title">Music remover</h3>
+        <fieldset class="field">
+          <legend class="label">Memory use
+            <span class="help">
+              <button class="help-btn" id="music-reset-help-btn" type="button" aria-label="About memory use" aria-describedby="music-reset-help">?</button>
+              <span class="help-tip" id="music-reset-help" role="tooltip">How the model behind Remove music runs on this device.<span><b>Reset every 5 seconds:</b> the model is reloaded after every 5 seconds of sound, so it uses about 1.4 GB of RAM. Slower.</span><span><b>Don't reset:</b> the model stays loaded for the whole video. Faster, but uses about 2.6 GB of RAM.</span><span>If saving fails or the device slows down, choose Reset every 5 seconds.</span></span>
+            </span>
+          </legend>
+          <div class="segmented" id="music-reset">
+            <label class="segment"><input type="radio" name="music-reset" value="on" aria-describedby="music-reset-hint"><span>Reset every 5 seconds</span></label>
+            <label class="segment"><input type="radio" name="music-reset" value="off" aria-describedby="music-reset-hint"><span>Don't reset</span></label>
+          </div>
+          <p class="hint" id="music-reset-hint"></p>
+          <div class="field-msg" id="music-reset-msg" role="alert"></div>
+        </fieldset>
       </section>
 
       <section class="settings-section" aria-labelledby="engine-title">
@@ -187,6 +213,7 @@
           <a href="https://github.com/aramproffs/Video-Saver" target="_blank" rel="noopener">Source code</a>
           <a href="https://github.com/aramproffs/Video-Saver/blob/main/THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener">Licenses</a>
         </p>
+        <p class="hint">Found a bug or have a suggestion? Please contact the developer, or open an issue on GitHub.</p>
         <p class="hint">Free software under the GNU General Public License v3, with no warranty.</p>
       </section>
     </div>
@@ -220,6 +247,9 @@
         <p class="preview-meta"><span id="preview-channel"></span><span id="preview-duration"></span></p>
       </div>
     </section>
+
+    <!-- Settings > Accessibility > Several links at once: link bars 2 to 10, each with its preview (extra-links.js) -->
+    <div class="extra-links" id="extra-links" hidden></div>
 
     <fieldset class="field" id="channel-images" hidden>
       <div class="channel-images-row">
@@ -261,7 +291,12 @@
     </fieldset>
 
     <fieldset class="field needs-info" id="quality">
-      <legend class="label">Quality</legend>
+      <legend class="label">Quality
+        <span class="help" id="quality-about" hidden>
+          <button class="help-btn" id="quality-help-btn" type="button" aria-label="About Sharpened" aria-describedby="quality-help">?</button>
+          <span class="help-tip" id="quality-help" role="tooltip"><b>Sharpened:</b> The HD version made crisper. The file is much bigger and takes longer to save. Generally the best for quality.<span><b>Sharpened CRF 20:</b> Sharpened, compressed more. The file is usually 2 to 5 times smaller and saves faster, but keeps about 96% of the quality. The difference between it and Sharpened is very hard to see.</span></span>
+        </span>
+      </legend>
       <div class="segmented" id="quality-options"></div>
       <p class="hint" id="quality-hint" aria-live="polite"></p>
     </fieldset>
@@ -272,6 +307,28 @@
         <svg class="icon more-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg>
       </summary>
       <div class="more-body">
+    <fieldset class="field" id="version" hidden>
+      <legend class="label">Version
+        <span class="help">
+          <button class="help-btn" id="version-help-btn" type="button" aria-label="About versions" aria-describedby="version-help">?</button>
+          <span class="help-tip" id="version-help" role="tooltip">TikTok keeps each video in several versions that differ in sharpness and file size. The checked one is what your Quality choice saves.<span><b>1080p, 720p, 576p:</b> the resolution. Higher is better quality.</span><span><b>H.265:</b> the newer format. It usually looks better at the same resolution, especially on a big screen.</span><span><b>H.264:</b> the older format. It needs much more kbps to look as good or better (above 1.5x), and TikTok sometimes limits it to 30 fps. Takes more space.</span><span><b>Kbps:</b> how much data each second of video uses. More usually means more detail and a bigger file.</span><span><b>Sharpened:</b> The HD version made crisper, and closer to how TikTok shows it. The file is much bigger and takes longer to save. Generally the best for quality.</span><span><b>Sharpened CRF 20:</b> Sharpened, compressed more. The file is usually 2 to 5 times smaller and saves faster, but keeps about 96% of the quality. The difference between it and Sharpened is very hard to see.</span></span>
+        </span>
+      </legend>
+      <div class="segmented" id="version-options"></div>
+    </fieldset>
+
+    <div class="field" id="slide-range-section" hidden>
+      <label class="label" for="slide-range">Slides to save from each photo post</label>
+      <div class="slide-times-row">
+        <input class="input" id="slide-range" type="text" placeholder="All slides, or e.g. 1-3" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-describedby="slide-range-msg">
+        <span class="help">
+          <button class="help-btn" id="slide-range-btn" type="button" aria-label="How to choose slides" aria-describedby="slide-range-help">?</button>
+          <span class="help-tip" id="slide-range-help" role="tooltip">Chooses the slides inside each photo post. Which videos and posts are downloaded is chosen separately, in the list further down.<span>Type how many slides to save from the start (3 saves slides 1 to 3) or a range like 4-7. Combine them with commas: 1-3, 8.</span><span>Leave it empty to save every slide. A post with none of these slides is skipped.</span></span>
+        </span>
+      </div>
+      <div class="field-msg" id="slide-range-msg" role="alert"></div>
+    </div>
+
     <div class="field" id="slide-seconds-section" hidden>
       <label class="label" for="slide-seconds">Seconds per slide</label>
       <select class="input" id="slide-seconds">
@@ -316,6 +373,16 @@
       <label class="check"><input type="checkbox" id="mute"><span>Remove sound</span></label>
     </section>
 
+    <section class="field" id="music-section" hidden>
+      <div class="check-help-row">
+        <label class="check"><input type="checkbox" id="music"><span>Remove music</span></label>
+        <span class="help">
+          <button class="help-btn" id="music-help-btn" type="button" aria-label="About Remove music" aria-describedby="music-help">?</button>
+          <span class="help-tip" id="music-help" role="tooltip">Keeps voices and speech and removes the background music from the saved video or MP3, using an AI model (UVR-MDX-NET Voc_FT) that runs on this device. Nothing is uploaded. Memory use is set in Settings &gt; Music remover.</span>
+        </span>
+      </div>
+    </section>
+
     <section class="field" id="subs-section" hidden>
       <label class="check"><input type="checkbox" id="subs-on" aria-describedby="subs-hint"><span>Download subtitles</span></label>
       <div class="subs-fields" id="subs-fields" hidden>
@@ -355,6 +422,15 @@
       <div class="field-msg" id="clip-msg" role="alert"></div>
     </section>
     </div>
+
+    <fieldset class="field" id="thumb-quality" hidden>
+      <legend class="label">Thumbnail quality</legend>
+      <div class="segmented" id="thumb-quality-options">
+        <label class="segment"><input type="radio" name="thumb-quality" value="normal" checked aria-describedby="thumb-quality-hint"><span>Normal</span></label>
+        <label class="segment"><input type="radio" name="thumb-quality" value="sharpen" aria-describedby="thumb-quality-hint"><span>Sharpened</span></label>
+      </div>
+      <p class="hint" id="thumb-quality-hint">Normal saves the image as the site provides it. Sharpened makes its edges and text crisper.</p>
+    </fieldset>
 
     <fieldset class="field" id="image-format" hidden>
       <legend class="label">Image format</legend>
@@ -476,7 +552,10 @@
       <div class="history-top">
         <div class="history-head">
           <h2 class="section-title" id="history-label">Recent downloads</h2>
-          <button class="btn btn-ghost" id="history-clear" type="button" hidden>Clear history</button>
+          <div class="history-head-actions">
+            <button class="btn btn-ghost" id="history-unselect" type="button" hidden>Cancel</button>
+            <button class="btn btn-ghost" id="history-clear" type="button" hidden>Clear history</button>
+          </div>
         </div>
         <div class="history-tools" id="history-tools" hidden>
           <input class="input" id="history-search" type="search" placeholder="Search by name or title" aria-label="Search downloads" autocomplete="off">
@@ -558,6 +637,7 @@
   <dialog class="dialog" id="update-dialog" aria-labelledby="update-title" aria-describedby="update-message">
     <h2 class="dialog-title" id="update-title">Update available</h2>
     <p class="hint" id="update-message"></p>
+    <div class="update-notes" id="update-notes" hidden></div>
     <div class="dialog-actions">
       <button class="btn btn-secondary" id="update-later" type="button">Not now</button>
       <button class="btn btn-primary" id="update-now" type="button"></button>

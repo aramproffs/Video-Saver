@@ -4,9 +4,9 @@ const bin = require('./binaries');
 const { speedArgs, speedProgress, NO_AUDIO } = require('./speed-args');
 
 // Re-times a downloaded file to play at `factor` (0.5 to 2). The file is re-encoded, so it is
-// written to a temp file and swapped in. onProgress(0..1); `seconds` is the input length; stereo, mute: see speed-args.js.
-function applySpeed(file, factor, seconds, onProgress, stereo, mute) {
-  const { tmp, args } = speedArgs(file, factor, stereo, mute);
+// written to a temp file and swapped in. onProgress(0..1); `seconds` is the input length; stereo, mute, sharpen: see speed-args.js.
+function applySpeed(file, factor, seconds, onProgress, stereo, mute, sharpen) {
+  const { tmp, args } = speedArgs(file, factor, stereo, mute, sharpen);
   const child = spawn(bin.ffmpeg, args, { windowsHide: true });
   let cancelled = false;
   let err = '';
@@ -27,7 +27,9 @@ function applySpeed(file, factor, seconds, onProgress, stereo, mute) {
           return resolve(file);
         } catch {} // the file is open elsewhere: a failure, not an uncaught error that leaves the download hanging
       }
-      fs.rmSync(tmp, { force: true });
+      try {
+        fs.rmSync(tmp, { force: true });
+      } catch {} // locked or read-only: it stays, but the download still ends instead of hanging
       // noAudio: the file has no sound for the audio filter (index.js then re-times the video alone).
       reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : Object.assign(new Error('Could not change the speed of this file.'), { noAudio: NO_AUDIO.test(err) }));
     });

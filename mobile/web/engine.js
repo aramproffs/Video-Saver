@@ -16,11 +16,14 @@ export const engineInit = VideoEngine.init().then((info) => ({ ...info, version:
 
 // Runs started while an update is replacing yt-dlp wait for it.
 let updating = null;
+let target = ''; // the channel `updating` goes to
 let version = null;
 
 // Updates yt-dlp to the latest build of the chosen channel. Resolves { ok, version }.
 export async function updateEngine(ms = 60000) {
   const info = await engineInit;
+  if (updating && target !== channel()) await updating; // another channel was picked meanwhile
+  if (!updating) target = channel();
   // One update at a time (the start-up one, Settings, "Update engine and retry"): a second request waits for
   // it instead of replacing yt-dlp twice at once. Offline: the current copy stays.
   updating ??= Promise.race([VideoEngine.update({ channel: channel() }), timeout(ms)]).catch(() => null).finally(() => (updating = null));
@@ -31,8 +34,11 @@ export async function updateEngine(ms = 60000) {
 
 // Like the desktop app on every launch (sites change often; the bundled copy ages): 10 s after start-up
 // so the first link is not held up, at most 30 s. Resolves { version, workDir } with the new version.
+// Waits for yt-dlp runs to end first: replacing its files under one breaks that run.
+export const runs = { active: 0 }; // counted by runner.js
 export const engineReady = engineInit.then(async (info) => {
   await new Promise((r) => setTimeout(r, 10000));
+  while (runs.active) await new Promise((r) => setTimeout(r, 1000));
   return { ...info, version: (await updateEngine(30000)).version };
 });
 export const engineIdle = () => updating;
