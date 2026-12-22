@@ -10,11 +10,11 @@ const http = require('./http');
 const { readPost } = require('./tiktok-page');
 const { runFfmpeg } = require('./ffmpeg');
 const { sanitize, unique } = require('./filename');
-const { tiktokTitle } = require('./title');
+const { tiktokTitle, dayOf } = require('./title');
 const { SHARPEN } = require('./speed-args');
+const { chosenTags, metaArgs, coverArgs } = require('./mp3-tags');
 
 const SIZE = { hd: [1080, 1920], normal: [720, 1280] };
-const VIDEO_TIME = 600000; // a carousel's video may take a while
 
 // Images that are no JPEG (Instagram sends some as WebP) are converted, even when saved "as sent".
 // Meta's links name the format they send in stp ("dst-jpg", "dst-webp"), others in the file name.
@@ -34,6 +34,7 @@ async function readSlideshow(url) {
     title: tiktokTitle(item.imagePost?.title) || tiktokTitle(item.desc),
     channel: item.author?.nickname || item.author?.uniqueId || '',
     user: item.author?.uniqueId || '',
+    day: dayOf(item.createTime),
     images,
     sound: m?.playUrl ? { url: m.playUrl, title: m.title || '', artist: m.authorName || '', duration: m.duration || 0 } : null,
   };
@@ -42,9 +43,9 @@ async function readSlideshow(url) {
 async function saveImage(urls, file, signal) {
   for (const [i, url] of urls.entries()) {
     try {
-      return await http.save(url, file, undefined, undefined, signal);
+      return await http.save(url, file, undefined, signal);
     } catch (e) {
-      if (i === urls.length - 1) throw e; // otherwise try the next mirror
+      if (signal.aborted || i === urls.length - 1) throw e; // otherwise try the next mirror
     }
   }
 }
@@ -70,11 +71,11 @@ const imageArgs = (raw, normal, png, sharpen) => {
   return ['-i', raw, '-frames:v', '1', ...(vf.length ? ['-vf', vf.join(',')] : []), ...(png ? [] : ['-q:v', '2'])];
 };
 
-const mp3Args = (sound, s) => ['-i', sound, '-vn', '-c:a', 'libmp3lame', '-b:a', '192k', '-id3v2_version', '3', '-metadata', `title=${s.sound.title}`, '-metadata', `artist=${s.sound.artist}`];
+const mp3Args = (sound, tags, cover) => ['-i', sound, ...(cover ? ['-i', cover, '-map', '0:a:0', ...coverArgs(1)] : ['-vn']), '-c:a', 'libmp3lame', '-b:a', '192k', ...metaArgs(tags)];
 
 const stopError = (paused) => Object.assign(new Error(paused ? 'Paused' : 'Download canceled.'), paused ? { paused: true } : { cancelled: true });
 
-// opts: { slideshow: 'images' | 'video' | 'mp3', seconds, times, mute, name, quality: 'hd' | 'normal' | 'sharpen' (HD's, sharpened),
+// opts: { base (a resumed job's name), slideshow: 'images' | 'video' | 'mp3', seconds, times, mute, name, quality: 'hd' | 'normal' | 'sharpen' (HD's, sharpened),
 // imageFormat: 'jpg' | 'png', pick: slide indexes (all when missing), ranges: for a list's photo posts instead,
 // [[from, to], ...] by slide number }. Same shape as a video download.
 // A video shows each slide for seconds (1 to 10), or for its own seconds from times: [[from, to, seconds], ...]
@@ -100,10 +101,20 @@ function downloadSlideshow(s, opts, dir, onProgress) {
   const ext = { images: single ? (videos ? 'mp4' : img) : '', video: 'mp4', mp3: 'mp3' }[mode];
   const convert = mode === 'images' && (normal || sharpen || img === 'png'); // else JPEGs are saved as sent
   if (mode === 'mp3' && !s.sound) throw new Error('This slideshow has no sound.');
+  const targetOf = (name) => path.join(dir, ext ? `${name}.${ext}` : name);
+  const workOf = (name) => path.join(dir, `${name}.slides-tmp`); // downloads and sound for ffmpeg, removed at the end
+  // A resumed one keeps its name and starts over, unless something else has that name. The images the app left in its
+  // folder when it stopped (the work folder is still there) go first.
+  if (!ext && opts.base && fs.existsSync(workOf(opts.base)) && fs.existsSync(targetOf(opts.base))) {
+    try {
+      for (const f of fs.readdirSync(targetOf(opts.base))) if (/^\d{2,}\.(jpg|png|mp4)$/.test(f)) fs.rmSync(path.join(targetOf(opts.base), f), { force: true });
+      fs.rmdirSync(targetOf(opts.base)); // only an empty one
+    } catch {}
+  }
   // The custom name or the title alone, with (1), (2) when it is taken.
-  const base = unique(dir, sanitize(opts.name || '') || sanitize(s.title, 100) || s.id, ext);
-  const target = path.join(dir, ext ? `${base}.${ext}` : base);
-  const work = path.join(dir, `${base}.slides-tmp`); // downloads and sound for ffmpeg, removed at the end
+  const base = opts.base && !fs.existsSync(targetOf(opts.base)) ? opts.base : unique(dir, sanitize(opts.name || '') || sanitize(s.title, 100) || s.id, ext);
+  const target = targetOf(base);
+  const work = workOf(base);
   const fresh = !fs.existsSync(target); // a stopped download removes only a folder it made itself
   let stop = null;
   const halted = new AbortController(); // a cancel also stops the file being downloaded
@@ -112,8 +123,15 @@ function downloadSlideshow(s, opts, dir, onProgress) {
   // A slide as TikTok sends it, or through ffmpeg (from the work folder) for PNG, Normal or Sharpened, or when it is
   // no JPEG; a carousel's video (in images mode) as it is.
   async function saveSlide({ urls, video }, file) {
-    if (videos && video) return http.save(video, file, undefined, VIDEO_TIME, halted.signal);
-    if (!convert && !notJpeg(urls[0])) return saveImage(urls, file, halted.signal);
+    if (videos && video) return http.save(video, file, undefined, halted.signal);
+    const sent = convert || notJpeg(urls[0]) ? [] : urls.filter((u) => !notJpeg(u));
+    if (sent.length) {
+      try {
+        return await saveImage(sent, file, halted.signal);
+      } catch (e) {
+        if (stop || sent.length === urls.length) throw stop || e; // else the mirrors in another format, converted
+      }
+    }
     const name = path.basename(file);
     const raw = path.join(work, `${name}.download`);
     await saveImage(urls, raw, halted.signal);
@@ -156,12 +174,17 @@ function downloadSlideshow(s, opts, dir, onProgress) {
       if (mode === 'video') {
         const files = await saveSlides(work, 0.4, 'jpg');
         const audio = opts.mute ? null : sound; // Remove sound: a silent video
-        if (audio) await http.save(s.sound.url, audio, undefined, undefined, halted.signal);
+        if (audio) await http.save(s.sound.url, audio, undefined, halted.signal);
         await render(videoArgs(files, audio, secs, total, SIZE[normal ? 'normal' : 'hd'], sharpen), total, 0.5, 'Making video');
       } else {
         onProgress({ percent: 0, stage: 'Downloading sound' });
-        await http.save(s.sound.url, sound, undefined, undefined, halted.signal);
-        await render(mp3Args(sound, s), s.sound.duration, 0.5, 'Converting to MP3');
+        await http.save(s.sound.url, sound, undefined, halted.signal);
+        // Its cover: the first slide, or the sound's own picture; without one when that cannot be loaded or read.
+        const tags = chosenTags(s.sound, opts.tags);
+        const links = !tags.more ? [] : s.images[0] || [s.cover].filter(Boolean);
+        const cover = links.length ? await saveImage(links, path.join(work, 'cover'), halted.signal).then(() => path.join(work, 'cover'), () => '') : '';
+        const make = (picture) => render(mp3Args(sound, { ...tags, title: tags.title || s.title }, picture), s.sound.duration, 0.5, 'Converting to MP3');
+        await (cover ? make(cover).catch((e) => (stop ? Promise.reject(e) : make(''))) : make(''));
       }
     }
     if (stop) throw stop; // canceled or paused during the last file: nothing is kept

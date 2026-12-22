@@ -3,6 +3,7 @@
 import { Capacitor } from '@capacitor/core';
 import { VideoEngine } from './engine.js';
 import { speedProgress } from '../../downloader/speed-args.js';
+import { stepError } from '../../downloader/errors.js';
 
 let seq = 0;
 
@@ -20,7 +21,7 @@ export function runFfmpeg(args, { tmp, file, seconds, onProgress = () => {}, err
       if (cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true }); // meanwhile: nothing to stop yet
       const r = await VideoEngine.ffmpeg({ id, args: ['-y', '-hide_banner', '-nostats', '-progress', 'pipe:1', ...args, tmp], tmp, file });
       if (cancelled || r.cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
-      if (r.code !== 0) throw new Error(error);
+      if (r.code !== 0) throw new Error(stepError(r.err, error));
       return file;
     } finally {
       sub.remove();
@@ -49,13 +50,15 @@ export async function probe(file, before = [], after = []) {
 }
 
 // downloader/ffmpeg.js's frame: the picture is written next to the picked file (its own folder in the app's cache,
-// removed with it), then read back as a data: URL; '' when ffmpeg fails.
+// removed with it), then read back as a data: URL; '' when ffmpeg fails. A few run at once (the clip bar's): eight
+// names take turns, so the folder does not fill up.
 export async function frame(file, args) {
-  const out = `${file}.thumb.jpg`;
-  const r = await VideoEngine.ffmpeg({ id: `frame-${Date.now()}-${++seq}`, args: ['-y', '-hide_banner', ...args, `${out}.tmp.jpg`], tmp: `${out}.tmp.jpg`, file: out }).catch(() => null);
+  const n = ++seq;
+  const out = `${file.slice(0, file.lastIndexOf('/'))}/frame-${n % 8}.jpg`;
+  const r = await VideoEngine.ffmpeg({ id: `frame-${Date.now()}-${n}`, args: ['-y', '-hide_banner', ...args, `${out}.tmp.jpg`], tmp: `${out}.tmp.jpg`, file: out }).catch(() => null);
   if (r?.code !== 0) return '';
   try {
-    const blob = await (await fetch(Capacitor.convertFileSrc(`file://${out}`))).blob();
+    const blob = await (await fetch(`${Capacitor.convertFileSrc(`file://${out}`)}?${n}`)).blob();
     return await new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);

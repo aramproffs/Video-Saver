@@ -1,7 +1,5 @@
 const { app, shell } = require('electron');
 const appWindow = require('./app-window');
-const activity = require('./activity');
-const tray = require('./tray');
 
 // Installed builds check GitHub Releases (build.publish in package.json) at start and every 6 hours.
 // A newer version downloads in the background (checked against its sha512 in latest.yml) and installs
@@ -30,12 +28,14 @@ function start() {
   autoUpdater.autoDownload = !manual;
   autoUpdater.autoInstallOnAppQuit = false; // like Android: after "Not now" nothing installs, the next launch asks again
   autoUpdater.on('checking-for-update', () => state.status !== 'ready' && set({ status: 'checking' }));
-  autoUpdater.on('update-not-available', () => set({ status: 'latest' }));
+  // Once an update is ready, the checks every 6 hours change nothing unless a newer one is out.
+  autoUpdater.on('update-not-available', () => state.status !== 'ready' && set({ status: 'latest' }));
   autoUpdater.on('update-available', (info) => {
+    if (state.status === 'ready' && state.version === info.version) return;
     if (!manual) return set({ status: 'downloading', version: info.version, percent: 0, notes: notesOf(info) });
     set({ status: 'available', version: info.version, notes: notesOf(info) });
   });
-  autoUpdater.on('download-progress', (p) => Math.round(p.percent) !== state.percent && set({ status: 'downloading', percent: Math.round(p.percent) }));
+  autoUpdater.on('download-progress', (p) => state.status !== 'ready' && Math.round(p.percent) !== state.percent && set({ status: 'downloading', percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (info) => set({ status: 'ready', version: info.version }));
   // Offline or no release yet: try again at the next check.
   autoUpdater.on('error', () => state.status !== 'ready' && set({ status: 'idle' }));
@@ -45,11 +45,10 @@ function start() {
 }
 
 // "Restart to update": quits and installs now ("Keep running in the tray" must not turn the close into a hide).
-// A running download pauses and shows Resume after the restart, as on any quit; Up next is not kept, so it asks then. Mac ("Download"): the release page.
-async function install() {
+// A running download pauses and shows Resume after the restart, as on any quit; Up next is kept. Mac ("Download"): the release page.
+function install() {
   if (state.status === 'available') return download();
   if (state.status !== 'ready') return;
-  if (activity.waiting() && !(await tray.ask())) return;
   appWindow.allowQuit();
   updater.quitAndInstall();
 }

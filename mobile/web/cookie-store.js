@@ -21,9 +21,8 @@ export function remove() {
 
 export const path = () => (read() ? file : '');
 
-// yt-dlp rewrites its --cookies file on exit, so runs share the plugin's copy, which is written again
-// from the saved text after each one.
+// yt-dlp rewrites its --cookies file on exit, so the plugin gives each run a copy of its own (VideoEnginePlugin.kt).
 export const runCopy = path;
-export const dropCopy = () => sync();
+export const dropCopy = () => {};
 
 sync(); // at start: the copy for yt-dlp

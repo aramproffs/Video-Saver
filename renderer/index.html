@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: vs-thumb:; media-src 'self' vs-sound: blob:; style-src 'self'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data: vs-thumb: vs-media:; media-src 'self' vs-sound: vs-media: blob:; style-src 'self'; script-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Media Saver</title>
   <link rel="stylesheet" href="styles/tokens.css">
@@ -51,6 +51,16 @@
           <label class="theme-card"><input type="radio" name="theme" value="dark-blue"><span class="theme-mini" data-theme="dark-blue" aria-hidden="true"><i></i><i></i><i></i></span><span>Dark blue</span></label>
           <label class="theme-card"><input type="radio" name="theme" value="system"><span class="theme-mini theme-mini-system" aria-hidden="true"><span data-theme="light"><i></i><i></i><i></i></span><span data-theme="dark"><i></i><i></i><i></i></span></span><span>System</span></label>
         </div>
+        <fieldset class="field desktop-only" id="text-size-field">
+          <legend class="label">Text size</legend>
+          <div class="segmented" id="text-size">
+            <label class="segment"><input type="radio" name="text-size" value="100"><span>100%</span></label>
+            <label class="segment"><input type="radio" name="text-size" value="110"><span>110%</span></label>
+            <label class="segment"><input type="radio" name="text-size" value="125"><span>125%</span></label>
+            <label class="segment"><input type="radio" name="text-size" value="150"><span>150%</span></label>
+          </div>
+          <div class="field-msg" id="text-size-msg" role="alert"></div>
+        </fieldset>
         <label class="switch desktop-only"><span>Two columns in a wide window</span><input type="checkbox" role="switch" data-pref="wideLayout" aria-describedby="wide-hint"></label>
         <p class="hint switch-hint desktop-only" id="wide-hint">Recent downloads next to the form, scrolling on their own.</p>
         <label class="switch desktop-only not-mac"><span>Keep running in the tray</span><input type="checkbox" role="switch" data-pref="minimizeToTray" aria-describedby="tray-hint"></label>
@@ -71,6 +81,20 @@
             <button class="btn btn-ghost" id="settings-folder-open" type="button">Open folder</button>
           </div>
         </div>
+        <div class="field" id="settings-names">
+          <label class="label" for="name-style">File names</label>
+          <select class="input" id="name-style" aria-describedby="name-style-hint">
+            <option value="title">Title</option>
+            <option value="channel">Channel - Title</option>
+            <option value="date">Date - Title</option>
+          </select>
+          <p class="hint" id="name-style-hint"></p>
+          <div class="field-msg" id="name-style-msg" role="alert"></div>
+        </div>
+        <label class="switch"><span>Artist and cover in MP3s</span><input type="checkbox" role="switch" data-pref="mp3Details" aria-describedby="mp3-details-hint"></label>
+        <p class="hint switch-hint" id="mp3-details-hint">Your player then shows who it is by and a picture. The title is always saved.</p>
+        <label class="switch"><span>Progress of the whole list</span><input type="checkbox" role="switch" data-pref="listProgress" aria-describedby="list-progress-hint"></label>
+        <p class="hint switch-hint" id="list-progress-hint">For playlists and several links, the bar shows how far all of them are. Off, it starts again for each video.</p>
       </section>
 
       <section class="settings-section" id="settings-notifications" aria-labelledby="notify-title">
@@ -201,6 +225,17 @@
         <dl class="shortcuts" id="shortcut-list"></dl>
       </section>
 
+      <section class="settings-section" aria-labelledby="backup-title">
+        <h3 class="settings-title" id="backup-title">Move to another device</h3>
+        <p class="hint">Export saves your settings and history as one file. Import adds them on the other device. Your PIN, cookies and downloaded files are not in it.</p>
+        <div class="setting-actions">
+          <button class="btn btn-secondary" id="backup-export" type="button"><span class="spinner" aria-hidden="true"></span><span>Export</span></button>
+          <button class="btn btn-secondary" id="backup-import" type="button"><span class="spinner" aria-hidden="true"></span><span>Import</span></button>
+        </div>
+        <div class="field-msg" id="backup-msg" role="alert"></div>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </section>
+
       <section class="settings-section" aria-labelledby="about-title">
         <h3 class="settings-title" id="about-title">About</h3>
         <div class="setting-row">
@@ -224,6 +259,7 @@
       <div class="label-row">
         <label class="label" for="url">Link</label>
         <span class="badge" id="badge" hidden></span>
+        <span class="pasted" id="pasted" role="status" hidden><span></span><button class="btn btn-ghost label-action" type="button"></button></span>
       </div>
       <div class="url-row">
         <div class="input-wrap">
@@ -245,8 +281,17 @@
       <div class="preview-text">
         <p class="preview-title" id="preview-title" dir="auto"></p>
         <p class="preview-meta"><span id="preview-channel"></span><span id="preview-duration"></span></p>
+        <p class="preview-saved" id="preview-saved" hidden></p>
       </div>
+      <div class="preview-actions" id="preview-actions" hidden></div>
     </section>
+
+    <!-- A link that takes long to read (preview.js) -->
+    <div class="reading" id="reading" hidden role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <p>Still reading this link. Long lists and busy sites can take a minute.</p>
+      <button class="btn btn-ghost" id="reading-cancel" type="button">Cancel</button>
+    </div>
 
     <!-- Settings > Accessibility > Several links at once: link bars 2 to 10, each with its preview (extra-links.js) -->
     <div class="extra-links" id="extra-links" hidden></div>
@@ -280,6 +325,19 @@
       <p class="hint" id="format-hint" aria-live="polite"></p>
     </fieldset>
 
+    <!-- An MP3's title and artist (mp3-details.js) -->
+    <section class="mp3-details needs-info" id="mp3-details" hidden>
+      <div class="field">
+        <label class="label" for="mp3-title">Title</label>
+        <input class="input" id="mp3-title" type="text" autocomplete="off" spellcheck="false" aria-describedby="mp3-hint">
+      </div>
+      <div class="field" id="mp3-artist-field">
+        <label class="label" for="mp3-artist">Artist</label>
+        <input class="input" id="mp3-artist" type="text" autocomplete="off" spellcheck="false" aria-describedby="mp3-hint">
+      </div>
+      <p class="hint" id="mp3-hint"></p>
+    </section>
+
     <fieldset class="field group-start needs-info" id="slideshow" hidden>
       <legend class="label" id="slideshow-legend">Save slideshow as</legend>
       <div class="segmented" id="slideshow-options">
@@ -304,6 +362,7 @@
     <details class="more needs-info" id="more-options">
       <summary>
         <span class="label">More options</span>
+        <span class="more-set" id="more-set"></span>
         <svg class="icon more-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg>
       </summary>
       <div class="more-body">
@@ -406,8 +465,27 @@
       <p class="hint" id="subs-hint"></p>
     </section>
 
+    <section class="field" id="chapters-section" hidden>
+      <label class="check"><input type="checkbox" id="chapters-on" aria-describedby="chapters-hint"><span>Save each chapter as its own file</span></label>
+      <ol class="chapters-list" id="chapters-list" hidden></ol>
+      <p class="hint" id="chapters-hint" hidden>Each file is named after the file name below and its chapter.</p>
+    </section>
+
     <section class="field" id="clip-section" hidden>
       <label class="check"><input type="checkbox" id="clip-on"><span>Download a clip</span></label>
+      <div class="field" id="clip-chapters" hidden>
+        <label class="label" for="clip-chapter">Chapter</label>
+        <select class="input" id="clip-chapter"></select>
+      </div>
+      <!-- The video as a bar with its frames; the two ends are the clip's Start and End (clip-bar.js) -->
+      <div class="clip-bar" id="clip-bar" hidden>
+        <div class="clip-frames" id="clip-frames" aria-hidden="true"></div>
+        <div class="clip-part" id="clip-part" aria-hidden="true"></div>
+        <div class="clip-ticks" id="clip-ticks" aria-hidden="true"></div>
+        <input type="range" id="clip-from" aria-label="Clip start">
+        <input type="range" id="clip-to" aria-label="Clip end">
+        <div class="clip-peek" id="clip-peek" aria-hidden="true" hidden><div id="clip-peek-frame"></div><span id="clip-peek-time"></span></div>
+      </div>
       <div class="clip-row" id="clip-fields" hidden>
         <div class="field">
           <label class="label" for="clip-start">Start</label>
@@ -453,6 +531,7 @@
             <span class="help-tip" id="playlist-range-help" role="tooltip">Type how many videos to select from the top (10 selects videos 1 to 10) or a range like 4-7, then press Enter. Combine them with commas: 1-3, 8, 10-12. Videos not listed yet are loaded first.</span>
           </span>
           <button class="btn btn-ghost" id="playlist-all" type="button" aria-label="Select all">All</button>
+          <button class="btn btn-ghost" id="playlist-new" type="button" title="Select those not downloaded yet" hidden>New</button>
           <button class="btn btn-ghost" id="playlist-none" type="button" aria-label="Select none">None</button>
         </div>
       </div>
@@ -461,6 +540,8 @@
         <span class="hint" id="playlist-rest-text" aria-live="polite"></span>
         <button class="btn btn-ghost" id="playlist-rest-button" type="button"><span class="spinner" aria-hidden="true"></span><span></span></button>
       </p>
+      <input class="input playlist-find" id="playlist-find" type="search" placeholder="Find in this list" aria-label="Find in this list" autocomplete="off" spellcheck="false" hidden>
+      <p class="hint" id="playlist-none-found" aria-live="polite"></p>
       <ul class="playlist-list" id="playlist-list"></ul>
       <button class="btn btn-secondary" id="playlist-more" type="button" hidden>
         <span class="spinner" aria-hidden="true"></span><span>Load more</span>
@@ -487,6 +568,7 @@
     </fieldset>
 
     <!-- Where: name, folder, Download (progress takes the button's place for the download it started) -->
+    <div class="where" id="where">
     <section class="field group-start needs-info" id="filename-section">
       <div class="label-row">
         <label class="label" for="filename">File name</label>
@@ -502,9 +584,11 @@
       <span class="label">Save folder</span>
       <div class="folder-row">
         <span class="folder-path" id="folder-path"></span>
-        <button class="btn btn-secondary" id="change-folder" type="button">Change folder</button>
+        <span class="folder-name" id="folder-name"></span>
+        <button class="btn btn-secondary" id="change-folder" type="button" aria-label="Change folder"><span>Change<span class="folder-word"> folder</span></span></button>
       </div>
     </section>
+    </div>
 
     <!-- The bar at the bottom: stays in view while the options above it scroll -->
     <div class="dock" id="dock">
@@ -538,29 +622,57 @@
           <p class="result-note" id="result-note"></p>
         </div>
       </div>
+      <ul class="skipped" id="result-skipped" hidden></ul>
       <div class="result-actions" id="result-actions"></div>
     </section>
 
-    <!-- Downloads waiting for the running one (renderer/components/queue.js) -->
+    <!-- Downloads waiting for the running one (renderer/components/queue.js; over Recent downloads in two columns: wide-layout.js) -->
     <section class="queue" id="queue" hidden aria-labelledby="queue-title">
-      <h2 class="label" id="queue-title">Up next</h2>
+      <div class="queue-head" id="queue-head">
+        <h2 class="label" id="queue-title">Up next</h2>
+        <!-- Start: only for downloads kept from the last time the app was open -->
+        <button class="btn btn-secondary" id="queue-start" type="button" hidden>Start</button>
+        <button class="btn btn-ghost" id="queue-clear" type="button">Clear all</button>
+      </div>
       <ul class="queue-list" id="queue-list"></ul>
+      <p class="hint" id="queue-kept">Kept if you close the app.</p>
+      <!-- Desktop, for this one time (when-done.js) -->
+      <div class="when-done" id="when-done" hidden>
+        <label class="label" for="when-done-choice">When everything is finished</label>
+        <select class="input" id="when-done-choice">
+          <option value="">Do nothing</option>
+          <option value="sleep">Sleep</option>
+          <option value="shutdown">Shut down</option>
+        </select>
+      </div>
     </section>
     </div>
 
+    <div class="side" id="side">
+    <!-- Two columns: a playlist's videos (#playlist moves here) or Recent downloads (wide-layout.js) -->
+    <section class="side-list panel" id="side-list" aria-label="This list" hidden>
+      <div class="segmented side-tabs" id="side-tabs" role="radiogroup" aria-label="Right column" hidden>
+        <label class="segment"><input type="radio" name="side-tab" value="list" checked><span id="side-tab-list">This list</span></label>
+        <label class="segment"><input type="radio" name="side-tab" value="history"><span>Recent downloads</span></label>
+      </div>
+    </section>
     <section class="history panel" aria-labelledby="history-label">
       <div class="history-top">
         <div class="history-head">
           <h2 class="section-title" id="history-label">Recent downloads</h2>
           <div class="history-head-actions">
+            <select class="input history-sort" id="history-sort" aria-label="Sort by" hidden>
+              <option value="newest">Newest first</option><option value="largest">Largest first</option><option value="name">By name</option>
+            </select>
             <button class="btn btn-ghost" id="history-unselect" type="button" hidden>Cancel</button>
             <button class="btn btn-ghost" id="history-clear" type="button" hidden>Clear history</button>
+            <button class="btn btn-ghost" id="history-delete" type="button" hidden>Delete files</button>
           </div>
         </div>
         <div class="history-tools" id="history-tools" hidden>
-          <input class="input" id="history-search" type="search" placeholder="Search by name or title" aria-label="Search downloads" autocomplete="off">
+          <input class="input" id="history-search" type="search" placeholder="Name, title or site" aria-label="Search downloads by name, title or site" autocomplete="off">
           <select class="input" id="history-format" aria-label="Format">
-            <option value="">All formats</option><option value="mp4">MP4</option><option value="mp3">MP3</option><option value="image">Image</option><option value="slideshow">Slideshow</option>
+            <option value="">All formats</option><option value="mp4">MP4</option><option value="mp3">MP3</option><option value="image">Image</option><option value="slideshow">Slideshow</option><option value="missing">Missing files</option>
           </select>
           <select class="input" id="history-date" aria-label="Date">
             <option value="">All dates</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>
@@ -577,20 +689,37 @@
         <div class="field-msg" id="unlock-msg" role="alert"></div>
       </form>
       <div class="history-empty" id="history-empty" hidden>
-        <p class="hint" id="history-empty-text">No downloads yet.</p>
+        <div class="history-first" id="history-first">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2"/><path d="M7 11l5 5l5 -5"/><path d="M12 4l0 12"/></svg>
+          <h3>Nothing saved yet</h3>
+        </div>
+        <p class="hint" id="history-empty-text"></p>
         <button class="btn btn-secondary" id="history-reset" type="button" hidden>Clear search and filters</button>
       </div>
       <ul class="history-list" id="history-list"></ul>
+      <div id="history-end" hidden></div>
     </section>
+    </div>
+
+    <!-- Save folder > Change (desktop): the folders used last (folder-picker.js) -->
+    <div class="menu folder-menu" id="folder-menu" popover></div>
 
     <div class="menu" id="row-menu" popover>
-      <!-- Open and Show in folder appear here when the row has no room for their icons -->
-      <button class="menu-item" id="menu-open" type="button" hidden>Open</button>
-      <button class="menu-item" id="menu-folder" type="button" hidden>Show in folder</button>
-      <button class="menu-item" id="menu-rename" type="button">Rename</button>
-      <button class="menu-item" id="menu-redownload" type="button">Re-download</button>
-      <button class="menu-item" id="menu-copy" type="button">Copy link</button>
-      <button class="menu-item" id="menu-delete" type="button">Delete</button>
+      <!-- Open and Show in folder: on a right-click (a long press), or when the row has no room for their icons -->
+      <button class="menu-item" id="menu-open" type="button" hidden><span>Open</span><kbd class="desktop-only">Enter</kbd></button>
+      <button class="menu-item" id="menu-folder" type="button" hidden><span>Show in folder</span></button>
+      <button class="menu-item" id="menu-play" type="button" hidden><span></span><kbd>Space</kbd></button>
+      <button class="menu-item" id="menu-find" type="button" hidden><span>Find the file…</span></button>
+      <button class="menu-item" id="menu-send" type="button"><span></span><kbd class="desktop-only"></kbd></button>
+      <hr>
+      <button class="menu-item" id="menu-edit" type="button"><span>Trim or edit…</span></button>
+      <button class="menu-item" id="menu-rename" type="button"><span>Rename</span><kbd class="desktop-only">F2</kbd></button>
+      <button class="menu-item" id="menu-redownload" type="button"><span>Re-download</span></button>
+      <button class="menu-item" id="menu-again" type="button"><span>Re-download as…</span></button>
+      <button class="menu-item" id="menu-copy" type="button"><span>Copy link</span></button>
+      <button class="menu-item" id="menu-page" type="button"><span>Open web page</span></button>
+      <hr>
+      <button class="menu-item" id="menu-delete" type="button"><span>Delete</span><kbd class="desktop-only">Del</kbd></button>
     </div>
   </main>
 
@@ -600,6 +729,23 @@
     <div class="dialog-actions">
       <button class="btn btn-secondary" id="dup-cancel" type="button">Cancel</button>
       <button class="btn btn-primary" id="dup-again" type="button">Download again</button>
+    </div>
+  </dialog>
+
+  <!-- "Play here" (desktop, player.js) -->
+  <dialog class="dialog player" id="player" aria-labelledby="player-title" tabindex="-1">
+    <div class="player-head">
+      <h2 class="dialog-title" id="player-title" dir="auto"></h2>
+      <span class="hint" id="player-count" aria-live="polite"></span>
+      <button class="btn btn-ghost btn-icon" id="player-before" type="button" title="Previous (Up)" aria-label="Previous download"></button>
+      <button class="btn btn-ghost btn-icon" id="player-after" type="button" title="Next (Down)" aria-label="Next download"></button>
+      <button class="btn btn-ghost btn-icon" id="player-close" type="button" title="Close (Esc)" aria-label="Close"></button>
+    </div>
+    <div class="player-stage" id="player-stage"></div>
+    <div class="player-actions">
+      <button class="btn btn-secondary" id="player-open" type="button"></button>
+      <button class="btn btn-secondary" id="player-folder" type="button">Show in folder</button>
+      <button class="btn btn-secondary" id="player-edit" type="button">Trim or edit</button>
     </div>
   </dialog>
 
@@ -631,6 +777,15 @@
     <div class="dialog-actions">
       <button class="btn btn-secondary" id="confirm-cancel" type="button">Cancel</button>
       <button class="btn btn-danger" id="confirm-ok" type="button"></button>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="power-dialog" aria-labelledby="power-title" aria-describedby="power-message">
+    <h2 class="dialog-title" id="power-title"></h2>
+    <p class="hint" id="power-message">All downloads have ended.</p>
+    <div class="dialog-actions">
+      <button class="btn btn-secondary" id="power-cancel" type="button">Cancel</button>
+      <button class="btn btn-primary" id="power-now" type="button"></button>
     </div>
   </dialog>
 

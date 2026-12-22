@@ -1,4 +1,4 @@
-import { $ } from '../lib/dom.js';
+import { $, h } from '../lib/dom.js';
 import * as search from './history-search.js';
 import { historyRow } from './history-row.js';
 import { chooseDelete } from './delete-dialog.js';
@@ -6,6 +6,10 @@ import { openRename } from './rename-dialog.js';
 import { confirmAction } from './confirm-dialog.js';
 import { showToast } from './toast.js';
 import { openFile } from '../lib/open-file.js';
+import { SEND, sendFile } from '../lib/send-file.js';
+import * as menus from '../lib/menu.js';
+import { showHistory } from './wide-layout.js';
+import * as player from './player.js';
 
 const list = $('history-list');
 const empty = $('history-empty');
@@ -13,35 +17,63 @@ const emptyText = $('history-empty-text');
 const reset = $('history-reset');
 const clear = $('history-clear');
 const unselect = $('history-unselect');
+const deleteFiles = $('history-delete');
 const tools = $('history-tools');
+const sort = $('history-sort');
+// The order sits next to Clear history, or with the filters on a phone, whose heading has no room for it.
+const phone = matchMedia('(max-width: 600px)');
+const placeSort = () => (phone.matches ? tools.append(sort) : unselect.before(sort));
 const menu = $('row-menu');
 const android = document.documentElement.dataset.platform === 'android';
+const mac = /Mac/i.test(navigator.platform);
+const BIN = /Win/i.test(navigator.platform) ? 'the Recycle Bin' : 'the trash';
 
 let items = [];
 let handlers = {};
 let menuItem = null; // { item, meta } the open menu acts on
 const selected = new Set(); // ids of the finished rows picked by their picture (history-row.js)
+let lastPicked = ''; // the row picked last: Shift+click picks every row from it on
+let shownRows = []; // every row the search leaves, in the list's order
+let pickable = []; // ids of all finished rows the search leaves, in the list's order (also those not drawn yet)
 
 const entries = (n) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 // While rows are selected, Clear history becomes "Remove 2 from list" (those rows only, the files stay), with
-// Cancel next to it.
+// Cancel and Delete files next to it.
 function setClearLabel() {
   clear.textContent = selected.size ? `Remove ${selected.size} from list` : 'Clear history';
-  unselect.hidden = !selected.size || clear.hidden;
+  unselect.hidden = deleteFiles.hidden = !selected.size || clear.hidden;
+  sort.hidden = tools.hidden || (selected.size > 0 && !phone.matches);
 }
-function toggle(item, li) {
-  if (!selected.delete(item.id)) selected.add(item.id);
-  li.classList.toggle('is-selected', selected.has(item.id));
+function mark() {
+  for (const [li, { item }] of rows) li.classList.toggle('is-selected', selected.has(item.id));
   setClearLabel();
 }
+function toggle(item, range) {
+  const [from, to] = [pickable.indexOf(lastPicked), pickable.indexOf(item.id)].sort((a, b) => a - b);
+  if (range && from >= 0) for (const id of pickable.slice(from, to + 1)) selected.add(id);
+  else if (!selected.delete(item.id)) selected.add(item.id);
+  lastPicked = item.id;
+  mark();
+}
+// Ctrl+A picks every row, unless a text field or another part of the page has the keys.
+window.addEventListener('keydown', (e) => {
+  if (!(mac ? e.metaKey : e.ctrlKey) || e.altKey || e.shiftKey || !(e.key.toLowerCase() === 'a' || (e.code === 'KeyA' && !/^[a-z]$/i.test(e.key)))) return;
+  const at = document.activeElement;
+  if (at?.matches('input, textarea, select') || document.querySelector('dialog[open], :popover-open')) return;
+  if (!selected.size && at !== document.body && !at?.closest('.history')) return;
+  if (!pickable.length || !list.checkVisibility()) return; // a playlist may be in its place (wide-layout.js)
+  e.preventDefault();
+  for (const id of pickable) selected.add(id);
+  mark();
+});
 
 // Cancel (or Esc) unselects every row; focus goes to the first row that was selected when Cancel had it.
 function unselectAll() {
   const first = list.querySelector('li.is-selected .history-main');
   const refocus = document.activeElement === unselect;
   selected.clear();
-  for (const li of list.querySelectorAll('li.is-selected')) li.classList.remove('is-selected');
-  setClearLabel();
+  lastPicked = '';
+  mark();
   if (refocus) first?.focus();
 }
 unselect.addEventListener('click', unselectAll);
@@ -68,10 +100,42 @@ clear.addEventListener('click', async () => {
   });
 });
 
-// handlers: onResume(item), onDiscard(id), onRedownload(item)
+// "Delete files": the selected rows' files too, to the Recycle Bin (or trash) on a computer, for good on a phone. A
+// row whose file cannot be deleted stays selected.
+deleteFiles.addEventListener('click', deleteSelected);
+async function deleteSelected() {
+  const chosen = items.filter((x) => selected.has(x.id));
+  const n = chosen.filter((x) => !x.missing).length;
+  const files = `${n} ${n === 1 ? 'file' : 'files'}`;
+  const gone = chosen.length - n;
+  const message = `${n ? (android ? `${files} will be deleted from your phone.` : `${files} will be moved to ${BIN}.`) : ''}${gone ? ` ${gone === 1 ? 'One file is' : `${gone} files are`} missing already and only ${gone === 1 ? 'leaves' : 'leave'} the list.` : ''}`.trim();
+  if (!(await confirmAction({ title: `Delete ${chosen.length === 1 ? 'the selected download' : `${chosen.length} selected downloads`}?`, message, confirm: 'Delete files' }))) return;
+  deleteFiles.disabled = clear.disabled = true;
+  const failed = [];
+  let list;
+  for (const item of chosen) {
+    const r = await window.api.deleteHistory(item.id, true).catch((e) => ({ ok: false, error: e.message }));
+    if (r.ok) list = r.history;
+    else failed.push(r.error);
+  }
+  deleteFiles.disabled = clear.disabled = false;
+  if (list) render(list);
+  const done = chosen.length - failed.length;
+  if (failed.length) showToast(`${failed.length} of ${chosen.length} could not be deleted. ${failed[0]}`, 'OK');
+  else showToast(android ? `${done === 1 ? 'Download' : `${done} downloads`} deleted.` : `${done === 1 ? 'Download' : `${done} downloads`} moved to ${BIN}.`);
+}
+
+// handlers: onResume(item), onDiscard(id), onRedownload(item), onChoose(item), onRenamed(old file, new file)
 export function init(h) {
   handlers = h;
-  search.init(draw);
+  player.init(h);
+  placeSort();
+  phone.addEventListener('change', () => (placeSort(), setClearLabel()));
+  search.init(() => {
+    drawnRows = 0;
+    draw();
+  });
+  sort.addEventListener('change', () => (list.closest('.history').scrollTop = 0));
   // "No downloads match": one click back to the whole list.
   reset.addEventListener('click', () => {
     search.reset();
@@ -82,24 +146,91 @@ export function init(h) {
   window.addEventListener('focus', async () => render((await window.api.getSettings()).history));
 }
 
-function openMenu(item, button, meta) {
+// "Save downloads to history" (Settings): the first-start text must not promise what it does not do.
+let saving = true;
+export function setSaving(value) {
+  if (value === saving) return;
+  saving = value;
+  draw();
+}
+
+// Ctrl+F: the search box, also with too few entries to show it by itself.
+export function focusSearch() {
+  if (locked || !items.length) return;
+  showHistory();
+  tools.hidden = false;
+  $('history-search').focus();
+  $('history-search').select();
+}
+
+// Keys on a row (its name, picture or buttons have the focus), as in a file manager: F2, Delete and Ctrl+C.
+const rows = new Map(); // a finished row's <li>: { item, meta, button: its "More actions" }
+list.addEventListener('keydown', (e) => {
+  const row = rows.get(e.target.closest('li'));
+  if (!row) return;
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+  const copy = (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'c' || e.code === 'KeyC');
+  // Space on a row's name plays it here, instead of pressing that button, which opens the file.
+  if (plain && e.key === ' ' && !android && e.target.matches('.history-main')) {
+    e.preventDefault();
+    if (!row.item.missing) playHere(row.item);
+    return;
+  }
+  const act = plain && e.key === 'F2' ? 'menu-rename' : plain && (e.key === 'Delete' || (mac && e.key === 'Backspace')) ? 'menu-delete' : copy && !android && !String(getSelection()) ? 'menu-send' : '';
+  if (!act) return;
+  e.preventDefault();
+  if (act === 'menu-delete' && selected.has(row.item.id)) return deleteSelected();
+  setMenu(row);
+  if (!$(act).disabled) $(act).click();
+});
+
+// Right-click (a long press on a phone): the row's menu where the pointer is. It opens once the button or finger is up:
+// letting go of it would close the menu again.
+let down = false;
+for (const type of ['pointerdown', 'pointerup', 'pointercancel']) window.addEventListener(type, () => (down = type === 'pointerdown'), true);
+list.addEventListener('contextmenu', (e) => {
+  const row = rows.get(e.target.closest('li'));
+  if (!row || (android && e.target.closest('.history-thumb'))) return; // a held picture opens nothing (history-row.js)
+  e.preventDefault();
+  const keyboard = e.button !== 2 && !android; // the menu key: at the row's button
+  const open = () => openMenu(row.item, row.button, row.meta, keyboard ? null : { x: e.clientX, y: e.clientY });
+  if (!down) return open();
+  const up = () => {
+    for (const type of ['pointerup', 'pointercancel']) window.removeEventListener(type, up);
+    setTimeout(open);
+  };
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, up);
+});
+
+// The finished rows whose file is there, as the list shows them: what the player's arrows go through.
+const playHere = (item) => player.play(item, shownRows.filter((h) => h.status === 'done' && !h.missing));
+
+// Which menu items apply to a row.
+function setMenu({ item, meta, button }) {
   menuItem = { item, meta, button };
-  // A narrow row has no room for the folder and open icons: they are in this menu instead.
-  const narrow = !button.parentElement.querySelector('.history-inline')?.checkVisibility();
-  $('menu-open').hidden = $('menu-folder').hidden = !narrow;
-  $('menu-open').disabled = $('menu-folder').disabled = !!item.missing;
+  $('menu-send').disabled = !!item.missing || !item.file;
+  $('menu-open').disabled = $('menu-folder').disabled = $('menu-play').disabled = $('menu-edit').disabled = !!item.missing;
+  $('menu-play').hidden = android;
+  $('menu-play').firstElementChild.textContent = /^(image|slideshow)$/.test(item.format) ? 'View here' : 'Play here';
+  $('menu-edit').hidden = item.format === 'slideshow'; // a folder of images
+  $('menu-find').hidden = !item.missing || (android && item.format === 'slideshow');
   const local = /^file:/i.test(item.url || ''); // a file on this device: its file: link is no link to paste
   $('menu-redownload').disabled = !item.url;
-  $('menu-copy').disabled = !item.url || local;
-  $('menu-redownload').textContent = local ? 'Save again' : 'Re-download';
+  $('menu-again').disabled = $('menu-copy').disabled = $('menu-page').disabled = !item.url || local;
+  $('menu-redownload').firstElementChild.textContent = local ? 'Save again' : 'Re-download';
   $('menu-rename').disabled = item.missing || !item.file || (android && item.format === 'slideshow'); // Android cannot rename an image folder
-  menu.showPopover();
-  const r = button.getBoundingClientRect();
-  const below = r.bottom + menu.offsetHeight + 8 < innerHeight;
-  menu.style.top = `${below ? r.bottom + 4 : r.top - menu.offsetHeight - 4}px`;
-  menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
-  menu.querySelector('.menu-item:not([hidden]):not(:disabled)')?.focus();
 }
+
+// at: the pointer, for a right-click; else it opens at the row's button.
+function openMenu(item, button, meta, at) {
+  setMenu({ item, meta, button });
+  // A narrow row has no room for the folder and open icons: they are in this menu instead.
+  const narrow = !button.parentElement.querySelector('.history-inline')?.checkVisibility();
+  $('menu-open').hidden = $('menu-folder').hidden = !narrow && !at;
+  menu.showPopover(); // first: its width is known only then
+  menus.openMenu(menu, at ? { right: at.x + menu.offsetWidth, top: at.y, bottom: at.y - 4 } : button.getBoundingClientRect());
+}
+menus.menuKeys(menu);
 
 let locked = false;
 
@@ -113,19 +244,55 @@ export function setLocked(value) {
 const TOOLS_FROM = 5;
 
 function draw() {
-  const shown = locked ? [] : search.filter(items);
+  const shown = (shownRows = locked ? [] : search.arrange(search.filter(items)));
+  pickable = shown.filter((h) => h.status === 'done').map((h) => h.id);
   // A selected row that is gone, unfinished or hidden by the search is no longer selected.
   for (const id of selected) if (!shown.some((h) => h.id === id && h.status === 'done')) selected.delete(id);
   clear.hidden = locked || !finished().length;
-  setClearLabel();
   tools.hidden = locked || (items.length < TOOLS_FROM && !search.active());
+  setClearLabel();
   empty.hidden = locked || shown.length > 0;
   const q = search.query();
-  emptyText.textContent = !items.length ? 'No downloads yet.' : q ? `No downloads match "${q}".` : 'No downloads match these filters.';
+  $('history-first').hidden = items.length > 0;
+  empty.classList.toggle('is-first', !items.length);
+  emptyText.textContent = !items.length ? (saving ? 'Finished downloads appear here, ready to open, rename or save again.' : 'Downloads are not kept here while "Save downloads to history" is off in Settings.') : q ? `No downloads match "${q}".` : 'No downloads match these filters.';
   reset.hidden = !items.length;
-  const rowHandlers = { ...handlers, onMenu: openMenu, onSelect: toggle };
-  list.replaceChildren(...shown.map((item) => historyRow(item, { ...rowHandlers, selected: selected.has(item.id) })));
+  const rowHandlers = { ...handlers, onMenu: openMenu, onSelect: toggle, byDay: search.byDay() };
+  rows.clear();
+  list.replaceChildren();
+  // As many as were drawn before (a refresh must not jump back up), the others while scrolling down.
+  const before = Math.max(PAGE, drawnRows);
+  drawnRows = 0;
+  addRows = (count) => {
+    const next = shown.slice(drawnRows, drawnRows + count);
+    list.append(
+      ...next.flatMap((item, i) => {
+        const li = historyRow(item, { ...rowHandlers, selected: selected.has(item.id) });
+        if (item.status === 'done') rows.set(li, { item, meta: li.querySelector('.history-meta'), button: li.querySelector('.history-actions > :last-child') });
+        const group = search.groupOf(item);
+        const last = shown[drawnRows + i - 1];
+        return !group || (last && search.groupOf(last) === group) ? [li] : [h('li', { className: 'history-day' }, h('h3', { textContent: group })), li];
+      })
+    );
+    drawnRows += next.length;
+    end.hidden = drawnRows >= shown.length;
+  };
+  addRows(before);
 }
+
+// Up to 500 rows: drawn a page at a time, the next one when the end of the list comes near.
+const PAGE = 60;
+let drawnRows = 0;
+let addRows = () => {};
+const end = $('history-end');
+const watch = new IntersectionObserver(([e]) => {
+  if (!e.isIntersecting) return;
+  addRows(PAGE);
+  // Still in view (a tall window): it reports only changes, so it is watched anew.
+  watch.unobserve(end);
+  watch.observe(end);
+}, { rootMargin: '600px' });
+watch.observe(end);
 
 // The list is rebuilt only when it changed (the focus re-check usually returns the same list), or on a
 // new day ("Today" becomes "Yesterday").
@@ -136,16 +303,49 @@ export function render(next) {
   if (key === drawn) return;
   drawn = key;
   draw();
+  handlers.onChanged?.();
 }
 
 $('menu-rename').addEventListener('click', () => {
   menu.hidePopover();
-  openRename(menuItem.item, render);
+  const { id, file } = menuItem.item;
+  openRename(menuItem.item, (list) => {
+    render(list);
+    handlers.onRenamed(file, list.find((h) => h.id === id)?.file);
+  });
 });
 
 $('menu-open').addEventListener('click', () => {
   menu.hidePopover();
   openFile(menuItem.item.file);
+});
+
+$('menu-play').addEventListener('click', () => {
+  menu.hidePopover();
+  playHere(menuItem.item);
+});
+
+$('menu-edit').addEventListener('click', () => {
+  menu.hidePopover();
+  handlers.onEdit(menuItem.item);
+});
+
+// A file that was moved or renamed outside the app: its row points to it again.
+$('menu-find').addEventListener('click', async () => {
+  menu.hidePopover();
+  const { item, button } = menuItem;
+  const r = await window.api.locateFile(item.id).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) return showToast(r.error);
+  if (!r.history) return button.focus(); // canceled
+  render(r.history);
+  showToast('Found. This download works again.');
+});
+
+$('menu-send').firstElementChild.textContent = SEND;
+$('menu-send').lastElementChild.textContent = mac ? 'Cmd+C' : 'Ctrl+C';
+$('menu-send').addEventListener('click', () => {
+  menu.hidePopover();
+  sendFile(menuItem.item.file);
 });
 
 $('menu-folder').addEventListener('click', () => {
@@ -156,6 +356,16 @@ $('menu-folder').addEventListener('click', () => {
 $('menu-redownload').addEventListener('click', () => {
   menu.hidePopover();
   handlers.onRedownload(menuItem.item);
+});
+
+$('menu-again').addEventListener('click', () => {
+  menu.hidePopover();
+  handlers.onChoose(menuItem.item);
+});
+
+$('menu-page').addEventListener('click', () => {
+  menu.hidePopover();
+  window.api.openPage(menuItem.item.id);
 });
 
 // "Copy link" confirms in the row itself for a moment.
@@ -185,7 +395,7 @@ $('menu-delete').addEventListener('click', async () => {
   if (!r.ok) return showToast(r.error);
   render(r.history);
   if (choice === 'entry') showToast('Removed from history.', 'Undo', async () => render(await window.api.undoDeleteHistory()));
-  else if (!android) showToast(/Win/i.test(navigator.platform) ? 'Moved to the Recycle Bin.' : 'Moved to the trash.');
+  else if (!android) showToast(`Moved to ${BIN}.`);
 });
 
 function confirmFile(item, returnTo) {

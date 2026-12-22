@@ -9,7 +9,7 @@ const path = require('path');
 const { runFfmpeg, probe, frame } = require('./ffmpeg');
 const { removeMusic } = require('./music-remover');
 const { sanitize, unique } = require('./filename');
-const { SHARPEN, SHARPENED, EVEN } = require('./speed-args');
+const { SHARPEN, SHARPENED, EVEN, tempo } = require('./speed-args');
 const { encodedBytes } = require('./sizes');
 
 const MISSING = 'This file was moved or deleted. Choose it again with Files.';
@@ -20,6 +20,9 @@ const NO_MUSIC = 'This video has no sound to remove the music from.';
 const FAILED = 'Could not save this file.';
 const NAMES = { sharpen: 'Sharpened', sharpen20: 'Sharpened CRF 20' };
 const THUMB = "scale=w='min(480,iw)':h='min(480,ih)':force_original_aspect_ratio=decrease"; // the preview's picture, small
+// A JPG has no transparency: a see-through picture gets a white background.
+const ALPHA = /^(rgba|bgra|argb|abgr|pal8|ya\d|yuva|gbrap|rgba64|bgra64)/;
+const ON_WHITE = 'format=rgba,split[a][b];[a]drawbox=color=white:thickness=fill:replace=1[w];[w][b]overlay=format=auto';
 
 // The path behind a file: link ("file:///C:/..." is C:\... on Windows; a network share keeps its server).
 function pathOf(url) {
@@ -29,8 +32,8 @@ function pathOf(url) {
   return /^\/[a-z]:/i.test(p) ? p.slice(1).replace(/\//g, '\\') : p;
 }
 
-// What ffmpeg says about the file: container, length, overall bitrate, its first picture (a cover picture apart) and
-// its first sound.
+// What ffmpeg says about the file: container, length, overall bitrate, its first picture (a cover picture apart),
+// its first sound, and the codec of each sound and subtitle track.
 function parse(text) {
   const time = text.match(/Duration: (\d+):(\d\d):(\d\d(?:\.\d+)?)/);
   const lines = text.split(/\r?\n/);
@@ -54,10 +57,36 @@ function parse(text) {
     width: Number(size?.[turned ? 2 : 1]) || 0,
     height: Number(size?.[turned ? 1 : 2]) || 0,
     acodec: audio?.match(/ Audio: (\w+)/)?.[1] || '',
+    audios: streams.flatMap((l) => l.match(/ Audio: (\w+)/)?.[1] || []),
+    subs: streams.flatMap((l) => l.match(/ Subtitle: (\w+)/)?.[1] || []),
     abr: Number(audio?.match(/ (\d+) kb\/s/)?.[1]) || 0,
+    titled: /^ {4}title\s*:\s*\S/m.test(text.slice(0, text.search(/^\s*Stream #/m) >>> 0)), // the file's own title tag
     cover: !!coverLine,
     coverCodec: coverLine?.match(/ Video: (\w+)/)?.[1] || '',
   };
+}
+
+// Whether MP4 can hold the picture as it is. An H.264 one that is not 8-bit 4:2:0 (High 4:2:2, 4:4:4, 10) it can, but
+// most players cannot open it.
+const fitsMp4 = ({ vcodec, pix }) => /^(h264|hevc|av1|vp9|mpeg4)$/.test(vcodec) && (vcodec !== 'h264' || /^yuvj?420p$/.test(pix));
+
+// The sound tracks (copied when MP4 can hold them) and text subtitles of the first input, for an MP4 of it.
+function tracksArgs({ audios, subs }) {
+  const sounds = audios.map((codec, i) => [codec, i]).filter(([codec]) => codec !== 'none');
+  const texts = subs.map((codec, i) => [codec, i]).filter(([codec]) => /^(subrip|srt|ass|ssa|webvtt|mov_text|text)$/.test(codec));
+  return [
+    ...sounds.flatMap(([, i]) => ['-map', `0:a:${i}`]),
+    ...sounds.flatMap(([codec], n) => (/^(aac|mp3|alac)$/.test(codec) ? [`-c:a:${n}`, 'copy'] : [`-c:a:${n}`, 'aac', `-b:a:${n}`, '192k'])),
+    ...texts.flatMap(([, i]) => ['-map', `0:s:${i}`]),
+    ...(texts.length ? ['-c:s', 'mov_text'] : []),
+  ];
+}
+
+// The ffmpeg options that make a downloaded file (a WebM, MKV...) an MP4: its picture copied when MP4 can hold it.
+async function mp4Args(file) {
+  const p = parse(await probe(file));
+  const picture = fitsMp4(p) ? ['-c:v', 'copy', ...(p.vcodec === 'hevc' ? ['-tag:v', 'hvc1'] : [])] : ['-filter:v', EVEN, '-c:v', 'libx264', ...SHARPENED.sharpen];
+  return ['-i', file, '-map', '0:V:0', ...picture, ...tracksArgs(p), '-movflags', '+faststart'];
 }
 
 // A picture is an image file, or a single frame with no length; a sound has no picture but its cover.
@@ -73,6 +102,9 @@ async function measure(file, p, seconds, sharpen) {
   const kb = Number(text.match(/video:(\d+)(?:kB|KiB)/)?.[1]);
   return kb > 0 && span > 0 ? (kb * 1024 * seconds) / span : 0;
 }
+
+// One picture of a video on this device at a time in seconds, small, for the clip bar; '' when there is none.
+const frameAt = (url, seconds) => frame(pathOf(url), ['-ss', String(Math.max(0, seconds)), '-i', pathOf(url), '-map', '0:V:0', '-frames:v', '1', '-vf', "scale=w='min(320,iw)':h='min(180,ih)':force_original_aspect_ratio=decrease", '-q:v', '5']);
 
 // { v: what download needs (the cache entry), info: what the page shows } for a file: link.
 async function readLocal(url) {
@@ -103,9 +135,9 @@ async function readLocal(url) {
   const short = Math.min(p.width, p.height); // the resolution, as the app names it (1080p)
   const channel = { video: `Video file, ${p.width}×${p.height}`, image: `Picture, ${p.width}×${p.height}`, audio: 'Sound file' }[media];
   // The preview and history thumbnail: the middle frame (as Thumbnail saves it), the picture or a sound's cover.
-  const thumbnail = media === 'audio' && !p.cover ? '' : await frame(file, [...(media === 'video' ? ['-ss', String(seconds / 2)] : []), '-i', file, '-map', media === 'audio' ? '0:v:0' : '0:V:0', '-frames:v', '1', '-vf', THUMB, '-q:v', '4']);
-  const v = { kind: 'file', id: file, key: 'file', file, media, title, duration: seconds, short, vcodec: p.vcodec, pix: p.pix, acodec: p.acodec, cover: p.cover, coverCodec: p.coverCodec, site: 'File', thumbnail };
-  const info = { kind: 'file', url, id: file, platform: 'file', media, title, channel, duration: seconds, thumbnail, qualities, audioOnly: media === 'audio', noPicture: media === 'audio' && !p.cover, sizes }; // no subtitles: their box stays hidden
+  const thumbnail = media === 'audio' && !p.cover ? '' : await frame(file, [...(media === 'video' ? ['-ss', String(seconds / 2)] : []), '-i', file, '-map', media === 'audio' ? '0:v:0' : '0:V:0', '-frames:v', '1', '-vf', media === 'image' && ALPHA.test(p.pix) ? `${THUMB},${ON_WHITE}` : THUMB, '-q:v', '4']);
+  const v = { kind: 'file', id: file, key: 'file', file, media, title, duration: seconds, short, vcodec: p.vcodec, pix: p.pix, acodec: p.acodec, audios: p.audios, subs: p.subs, cover: p.cover, coverCodec: p.coverCodec, titled: p.titled, site: 'File', thumbnail };
+  const info = { kind: 'file', url, id: file, platform: 'file', media, title, channel, duration: seconds, thumbnail, ratio: p.height ? p.width / p.height : 0, qualities, audioOnly: media === 'audio', noPicture: media === 'audio' && !p.cover, sizes }; // no subtitles: their box stays hidden
   return { v, info };
 }
 
@@ -136,26 +168,26 @@ function saveLocal(v, opts, dir, onProgress) {
   if (picture) {
     // One picture, copied as it is when nothing changes it (a JPG kept as JPG, a PNG as PNG); JPG at high quality.
     const same = !sharpen && v.media === 'image' && v.vcodec === (png ? 'png' : 'mjpeg');
-    output = ['-map', v.media === 'audio' ? '0:v:0' : '0:V:0', '-frames:v', '1', ...(same ? ['-c', 'copy'] : [...(sharpen ? ['-vf', SHARPEN] : []), ...(png ? [] : ['-q:v', '2'])])];
+    const filters = [!png && v.media === 'image' && ALPHA.test(v.pix) && ON_WHITE, sharpen && SHARPEN].filter(Boolean);
+    output = ['-map', v.media === 'audio' ? '0:v:0' : '0:V:0', '-frames:v', '1', ...(same ? ['-c', 'copy'] : [...(filters.length ? ['-vf', filters.join(',')] : []), ...(png ? [] : ['-q:v', '2'])])];
   } else if (mp3) {
     // The first sound at 192 kbps; an MP3 at normal speed is copied as it is. A sound file's cover picture stays
     // (as the MP3's, JPEG unless it is a JPEG or PNG already).
     const copy = v.acodec === 'mp3' && speed === 1;
     const cover = v.media === 'audio' && v.cover ? ['-map', '0:v:0', '-c:v', /^(mjpeg|png)$/.test(v.coverCodec) ? 'copy' : 'mjpeg', '-disposition:v:0', 'attached_pic', '-id3v2_version', '3'] : ['-vn'];
-    output = ['-map', '0:a:0', ...cover, ...(copy ? ['-c:a', 'copy'] : [...(speed !== 1 ? ['-filter:a', `atempo=${speed}`] : []), '-c:a', 'libmp3lame', '-b:a', '192k'])];
+    output = ['-map', '0:a:0', ...cover, ...(v.titled ? [] : ['-metadata', `title=${v.title}`]), ...(copy ? ['-c:a', 'copy'] : [...(speed !== 1 ? ['-filter:a', tempo(speed)] : []), '-c:a', 'libmp3lame', '-b:a', '192k'])];
   } else {
     // The picture copied when MP4 can hold it and nothing changes it, else encoded as the app's downloads are
     // (speed-args.js): a Sharpened setting, CRF 20 for a speed change, near lossless for a clip or another codec.
+    // Every sound track and text subtitles are kept; at another speed the first sound alone (subtitles would not match).
     const filters = [sharpen && SHARPEN, speed !== 1 && `setpts=PTS/${speed}`].filter(Boolean);
-    // An H.264 picture that is not 8-bit 4:2:0 (High 4:2:2, 4:4:4, 10) is encoded too: most players cannot open it.
-    const unplayable = v.vcodec === 'h264' && !/^yuvj?420p$/.test(v.pix);
-    const encode = filters.length > 0 || !!clip || unplayable || !/^(h264|hevc|av1|vp9|mpeg4)$/.test(v.vcodec);
+    const encode = filters.length > 0 || !!clip || !fitsMp4(v);
     const x264 = SHARPENED[sharpen] || (speed !== 1 ? SHARPENED.sharpen20 : SHARPENED.sharpen);
-    const silent = mute || !v.acodec;
-    const sound = silent ? ['-an'] : speed !== 1 ? ['-filter:a', `atempo=${speed}`, '-c:a', 'aac', '-b:a', '192k'] : /^(aac|mp3|alac)$/.test(v.acodec) ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '192k'];
+    const audios = mute ? [] : v.audios;
+    const sound = speed !== 1 ? (audios.length ? ['-map', '0:a:0', '-filter:a', tempo(speed), '-c:a', 'aac', '-b:a', '192k'] : []) : tracksArgs({ audios, subs: v.subs });
     // A copied H.265 picture is tagged hvc1, as Apple's players need (an MKV's is hev1).
     const frames = encode ? ['-filter:v', [...filters, EVEN].join(','), '-c:v', 'libx264', ...x264] : ['-c:v', 'copy', ...(v.vcodec === 'hevc' ? ['-tag:v', 'hvc1'] : [])];
-    output = ['-map', '0:V:0', ...(silent ? [] : ['-map', '0:a:0']), ...frames, ...sound, '-movflags', '+faststart'];
+    output = ['-map', '0:V:0', ...frames, ...sound, '-movflags', '+faststart'];
   }
 
   const stage = sharpen ? 'Sharpening' : speed !== 1 ? 'Changing speed' : picture ? 'Saving picture' : 'Converting';
@@ -188,4 +220,4 @@ function saveLocal(v, opts, dir, onProgress) {
   return { promise, cancel: () => step.cancel(), pause: () => ((pausing = true), step.cancel()), marker: base };
 }
 
-module.exports = { readLocal, saveLocal };
+module.exports = { readLocal, saveLocal, mp4Args, frameAt };

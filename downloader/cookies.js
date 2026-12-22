@@ -73,7 +73,8 @@ function forRun() {
   return { args: file ? ['--cookies', file] : [], done: () => file && store.dropCopy(file) };
 }
 
-// The Cookie header for a request to `url` (only cookies of that site, not expired).
+// The Cookie header for a request to `url` (only cookies of that site, not expired). One with other characters than a
+// header can hold is left out: the request would fail.
 function header(url) {
   const host = new URL(url).hostname;
   return read()
@@ -82,6 +83,7 @@ function header(url) {
       return host === d || host.endsWith(`.${d}`);
     })
     .map((f) => `${f[5]}=${f[6]}`)
+    .filter((c) => /^[\x20-\x7e]*$/.test(c))
     .join('; ');
 }
 

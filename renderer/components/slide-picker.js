@@ -67,6 +67,8 @@ $('slides-none').addEventListener('click', () => check(() => false));
 range.addEventListener('change', () => {
   const ranges = range.value.trim() ? parseRange(range.value) : null;
   msg.textContent = range.value.trim() && !ranges ? RANGE_ERROR : '';
-  if (ranges) check((n) => inRange(ranges, n));
+  if (!ranges) return;
+  if (ranges.some(([, to]) => to > inputs.length)) msg.textContent = `There are only ${inputs.length} ${noun}.`;
+  if (ranges.some(([from]) => from <= inputs.length)) check((n) => inRange(ranges, n));
 });
 helpTip($('slides-range-btn'));

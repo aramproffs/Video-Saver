@@ -4,6 +4,7 @@
 // yt-dlp.
 const http = require('./http');
 const { walk, valuesOf, firstLine } = require('./page-data');
+const { dayOf } = require('./title');
 
 const PHOTO_HIDDEN = 'Facebook did not show this photo. It may be private or removed, or Facebook is limiting requests: try again in a minute.';
 const POST_HIDDEN = 'Facebook did not show this post. It may be private or removed, or Facebook is limiting requests: try again in a minute.';
@@ -59,6 +60,7 @@ async function readPost(url) {
     title: firstLine(first(story, (o) => o.message?.text)) || (owner ? `Photos by ${owner}` : `Facebook post ${story.post_id}`),
     channel: owner,
     user: '',
+    day: dayOf(first(story, (o) => o.creation_time)),
     site: 'Facebook',
     images: photos.map((m) => [imageOf(m).uri]),
     videos: [],

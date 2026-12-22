@@ -1,12 +1,13 @@
 const { spawn, execFile } = require('child_process');
 const bin = require('./binaries');
-const { friendlyError } = require('./errors');
+const { engineError } = require('./errors');
 const cookies = require('./cookies');
 
 const posix = process.platform !== 'win32';
 
 // Electron's own binary doubles as the Node runtime yt-dlp needs for YouTube's JS challenges.
-const baseArgs = () => ['--no-playlist', '--no-warnings', '--encoding', 'utf-8', '--ffmpeg-location', bin.ffmpeg, '--js-runtimes', `node:${process.execPath}`];
+// --ignore-config: the user's own yt-dlp settings on this computer are for their yt-dlp, not for this app.
+const baseArgs = () => ['--ignore-config', '--no-playlist', '--no-warnings', '--encoding', 'utf-8', '--ffmpeg-location', bin.ffmpeg, '--js-runtimes', `node:${process.execPath}`];
 
 function cancelError() {
   return Object.assign(new Error('Download canceled.'), { cancelled: true });
@@ -24,7 +25,7 @@ function kill(child) {
 function streamLines(stream, onLine) {
   let buf = '';
   stream.on('data', (d) => {
-    const lines = (buf + d).split(/\r?\n/);
+    const lines = (buf + d).split(/\r\n|\n|\r(?!$)/); // ffmpeg ends its progress lines with "\r" alone (a clip)
     buf = lines.pop();
     lines.forEach(onLine);
   });
@@ -40,11 +41,13 @@ function run(args, onLine) {
       new Promise((resolve, reject) => {
         if (cancelled) return reject(cancelError());
         const jar = cookies.forRun(); // sign-in cookies ride along when some are saved
-        child = spawn(bin.ytdlp, [...baseArgs(), ...jar.args, ...args], {
-          windowsHide: true,
-          detached: posix,
-          env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
-        });
+        child = bin.running(
+          spawn(bin.ytdlp, [...baseArgs(), ...jar.args, ...args], {
+            windowsHide: true,
+            detached: posix,
+            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+          })
+        );
         let out = '';
         let err = '';
         child.stdout.setEncoding('utf8');
@@ -58,7 +61,7 @@ function run(args, onLine) {
           jar.done();
           if (cancelled) reject(cancelError());
           else if (code === 0) resolve(out);
-          else reject(new Error(friendlyError(err)));
+          else reject(engineError(err));
         });
       })
   );

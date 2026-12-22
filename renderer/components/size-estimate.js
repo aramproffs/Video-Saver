@@ -21,7 +21,7 @@ export function forQuality(id) {
   if (!s?.info) return '';
   const seconds = s.info.duration || 0;
   const { start, end } = clipRange();
-  const clip = $('clip-on').checked && start != null && end > start && seconds > 0;
+  const clip = $('clip-on').checked && start != null && end > start && seconds > 0 && !(start === 0 && end >= seconds); // the whole video is not cut (clip-inputs.js)
   const part = clip ? Math.max(0, Math.min(end, seconds) - start) / seconds : 1; // an End past the video's counts as its end
   const speed = speedOf() || 1;
   const mute = muted();

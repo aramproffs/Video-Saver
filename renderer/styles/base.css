@@ -43,9 +43,9 @@ ul { list-style: none; }
 .composer { display: flex; flex-direction: column; gap: var(--space-2); }
 /* The form reads as groups (link / how / which / where): 8px inside a field, 16px between fields,
    24px between groups. */
-.group-start, #filename-section[hidden] + #folder-section { margin-top: var(--space-1); } /* playlists have no file name */
+.group-start, #filename-section[hidden] + #folder-section { margin-top: var(--group, var(--space-1)); } /* playlists have no file name */
 /* Until a link has loaded, only the link field and history show. */
-.app.is-empty .needs-info { display: none !important; }
+.app.is-empty :is(.needs-info, .where) { display: none !important; }
 
 /* The bottom bar (Download, or the progress of the download it started): stays in view while the
    options above it scroll, as a full-width bar that the content slides under. Its top edge shows only
@@ -77,13 +77,18 @@ ul { list-style: none; }
 .field { display: flex; flex-direction: column; gap: var(--space-1); }
 
 .label-row { display: flex; align-items: center; gap: var(--space-1); min-height: 24px; }
+legend.label:not(:has(> .help)) { margin-bottom: var(--space-1); } /* a fieldset's gap does not reach its legend; one with a "?": components.css */
 .label { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .section-title { margin: 0; font-size: var(--text-lg); font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
 .hint { font-size: var(--text-sm); color: var(--text-muted); }
 .hint:empty { display: none; }
 
+/* One column: the history is a panel among the others. */
+.side { display: contents; }
+
 /* Wide desktop windows, when "Two columns in a wide window" is on (data-wide, set by the preload and
-   Settings): the new download on the left, Recent downloads on the right with its own scroll. */
+   Settings): the new download on the left, Up next (wide-layout.js) and Recent downloads on the right, each with its own
+   scroll. The right column ends inside the window: --top is what the header takes above it. */
 @media (min-width: 1100px) {
   [data-wide="on"] .app {
     display: grid;
@@ -91,13 +96,28 @@ ul { list-style: none; }
     align-items: start;
     max-width: 1320px;
   }
-  [data-wide="on"] .app > :not(.composer, .history) { grid-column: 1 / -1; }
+  [data-wide="on"] .app > :not(.composer, .side) { grid-column: 1 / -1; }
   [data-wide="on"] .composer { grid-column: 1; }
-  [data-wide="on"] .history {
+  [data-wide="on"] .side {
+    --top: calc(2 * var(--space-3) + 44px);
     grid-column: 2;
     position: sticky;
     top: var(--space-3);
-    max-height: calc(100dvh - 2 * var(--space-3));
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: calc(100dvh - var(--top) - var(--space-3));
+  }
+  [data-wide="on"] .side .queue {
+    flex: none;
+    max-height: 45dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-block: var(--space-2);
+  }
+  [data-wide="on"] .side-list { flex: 0 1 auto; }
+  [data-wide="on"] .history {
+    min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
     padding-top: 0;
@@ -111,6 +131,30 @@ ul { list-style: none; }
     padding-bottom: var(--space-1);
     background: var(--surface);
   }
+}
+/* A window as low as the first start's (760 px): closer together, so the file name and folder show above the Download bar. */
+@media (min-width: 1100px) and (max-height: 840px) {
+  [data-wide="on"] .app { padding-block: 12px 8px; row-gap: 12px; }
+  [data-wide="on"] .side { --top: 68px; top: 12px; max-height: calc(100dvh - var(--top) - 12px); }
+  [data-wide="on"] .composer { --group: 0px; gap: 12px; padding-top: var(--space-2); }
+  [data-wide="on"] #more-options { margin-block: calc(-1 * var(--space-1)); }
+  [data-wide="on"] #more-options[open] { margin-bottom: 0; }
+  [data-wide="on"] :is(#format, #quality, #slideshow, #sound-choice) { --control: 40px; }
+  [data-wide="on"] #quality-options .segment > span { padding-block: 3px; }
+  [data-wide="on"] .composer > .preview:not(.is-account) { grid-template-columns: 112px 1fr; }
+  [data-wide="on"] .composer > .preview:has(.preview-actions:not([hidden])) { grid-template-columns: 112px 1fr auto; }
+  [data-wide="on"] .composer > .preview:has(.preview-saved:not([hidden])) .preview-title { -webkit-line-clamp: 1; }
+  /* The bar is the panel's end, so its corners are the panel's while it is not stuck. */
+  [data-wide="on"] .app:not(.is-empty) .composer:not(:has(#result:not([hidden]))) { padding-bottom: 0; }
+  [data-wide="on"] .dock-bar { padding-bottom: 12px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+  @container scroll-state(stuck: bottom) {
+    [data-wide="on"] .dock-bar { border-radius: 0; }
+  }
+}
+/* The history column is too narrow for its search and both filters in one row. */
+@media (min-width: 1100px) and (max-width: 1240px) {
+  [data-wide="on"] .history-tools { grid-template-columns: 1fr 1fr; }
+  [data-wide="on"] .history-tools [type="search"] { grid-column: 1 / -1; }
 }
 
 .sr-only {

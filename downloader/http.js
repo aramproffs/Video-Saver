@@ -9,11 +9,11 @@ const HEADERS = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', referer
 const NAVIGATE = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'none', 'sec-fetch-user': '?1', 'upgrade-insecure-requests': '1' };
 const NETWORK = 'No network connection. Check your connection and try again.';
 
-async function request(url, { headers, redirect = 'follow', timeout = 20000, page = false, signal } = {}) {
+async function request(url, { headers, redirect = 'follow', page = false, signal = AbortSignal.timeout(20000) } = {}) {
   const cookie = !page && cookies.header(url); // the saved sign-in, for this site only
   let res;
   try {
-    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(cookie && { cookie }), ...headers }, signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]) });
+    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(cookie && { cookie }), ...headers }, signal });
   } catch {
     throw new Error(NETWORK);
   }
@@ -47,12 +47,31 @@ async function json(url, headers) {
   }
 }
 
-// Saves a file (a slide, a sound, a post's video) to disk. signal: stops it midway (a cancel).
-async function save(url, file, headers, timeout = 60000, signal) {
-  const res = await request(url, { headers, timeout, signal });
-  if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
-  const data = Buffer.from(await whole(res.arrayBuffer()));
-  await fs.promises.writeFile(file, data).catch((e) => {
+// Saves a file (a slide, a sound, a post's video) to disk, however long that takes, as long as data comes in (idle: the
+// longest wait for some, in ms). signal: stops it midway (a cancel).
+async function save(url, file, headers, signal, idle = 60000) {
+  const stalled = new AbortController();
+  let timer;
+  const alive = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), idle);
+  };
+  const parts = [];
+  try {
+    alive();
+    const res = await request(url, { headers, signal: signal ? AbortSignal.any([stalled.signal, signal]) : stalled.signal });
+    if (!res.ok) throw new Error(`Download failed: HTTP ${res.status}`);
+    const read = async () => {
+      for await (const part of res.body) {
+        alive();
+        parts.push(part);
+      }
+    };
+    await whole(read());
+  } finally {
+    clearTimeout(timer);
+  }
+  await fs.promises.writeFile(file, Buffer.concat(parts)).catch((e) => {
     throw new Error(e.code === 'ENOSPC' ? 'Not enough disk space in the save folder.' : 'Cannot write to the save folder. Choose another folder.');
   });
 }

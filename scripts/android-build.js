@@ -20,7 +20,15 @@ const jdk21 = (parent) => {
     return null;
   }
 };
-const javaHome = first(process.env.JAVA_HOME, jdk21('C:\\Program Files\\Microsoft'), jdk21('C:\\Program Files\\Eclipse Adoptium'), 'C:\\Program Files\\Android\\Android Studio\\jbr', '/Applications/Android Studio.app/Contents/jbr/Contents/Home');
+// JAVA_HOME counts when it is one, or when nothing else is found.
+const is21 = (dir) => {
+  try {
+    return /JAVA_VERSION="21\b/.test(fs.readFileSync(path.join(dir, 'release'), 'utf8'));
+  } catch {
+    return false;
+  }
+};
+const javaHome = first(is21(process.env.JAVA_HOME || '') && process.env.JAVA_HOME, jdk21('C:\\Program Files\\Microsoft'), jdk21('C:\\Program Files\\Eclipse Adoptium'), 'C:\\Program Files\\Android\\Android Studio\\jbr', '/Applications/Android Studio.app/Contents/jbr/Contents/Home', process.env.JAVA_HOME);
 const sdk = first(process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, path.join(process.env.LOCALAPPDATA || '', 'Android', 'Sdk'), path.join(process.env.HOME || '', 'Library', 'Android', 'sdk'));
 if (!javaHome || !sdk) {
   console.error(`Missing ${!javaHome ? 'a JDK (install Android Studio or set JAVA_HOME)' : 'the Android SDK (set ANDROID_HOME)'}.`);

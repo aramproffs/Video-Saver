@@ -1,6 +1,7 @@
 package com.videosaver.engine
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
@@ -27,6 +28,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 
 /**
  * Android storage for finished downloads (scoped storage, no legacy permissions):
@@ -56,7 +59,7 @@ class VideoFilesPlugin : Plugin() {
     }
 
     /**
-     * Moves a finished download (and its .jpg/.srt saved next to it) out of the work folder.
+     * Moves a finished download (and, with srt, the subtitles saved next to it) out of the work folder.
      * folder: a picked SAF folder, or null for Downloads/Media Saver. If the name is taken Android
      * adds " (1)". Resolves { uri, name, file, size } for the main file.
      */
@@ -67,7 +70,7 @@ class VideoFilesPlugin : Plugin() {
         if (folder == null && Build.VERSION.SDK_INT < 29) throw Exception("Choose a save folder first.")
         if (src.isDirectory) return@background publishFolder(src, folder)
         val base = src.nameWithoutExtension
-        val sidecars = src.parentFile?.listFiles { f -> f != src && f.name.startsWith("$base.") && f.extension.lowercase() in setOf("jpg", "srt") }.orEmpty()
+        val sidecars = if (call.getBoolean("srt", false) == true) src.parentFile?.listFiles { f -> isSubtitle(f.name, src.name) }.orEmpty() else emptyArray()
         val main = store(src, folder)
         // Named after the saved file, which may have become "name (1)": players, Rename and Delete find them by it.
         val saved = main.getString("name")!!.substringBeforeLast('.')
@@ -92,8 +95,16 @@ class VideoFilesPlugin : Plugin() {
             dir.createDirectory(name)?.uri?.toString() ?: throw Exception("Cannot write to the save folder. Choose another folder.")
         }
         val size = files.sumOf { it.length() }
-        val saved = files.map { store(it, target, if (target == null) name else null) }
-        src.delete()
+        // All or none: a full storage halfway leaves the images here for Retry, and no half-filled folder there.
+        val saved = mutableListOf<JSObject>()
+        try {
+            files.forEach { saved += store(it, target, if (target == null) name else null, keep = true) }
+        } catch (e: Exception) {
+            saved.forEach { s -> runCatching { Uri.parse(s.getString("uri")).let { if (target != null) DocumentsContract.deleteDocument(context.contentResolver, it) else context.contentResolver.delete(it, null, null) } } }
+            if (target != null) runCatching { DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(target)) }
+            throw e
+        }
+        src.deleteRecursively()
         val path = if (folder != null) "${folderLabel(folder)}/$name" else "${Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)}/$subfolder/$name"
         val uris = JSArray().apply { saved.forEach { put(it.getString("uri")) } }
         return JSObject().put("uri", saved.first().getString("uri")).put("uris", uris).put("name", name).put("file", path).put("size", size)
@@ -105,8 +116,8 @@ class VideoFilesPlugin : Plugin() {
         else if (Build.VERSION.SDK_INT < 29) false
         else context.contentResolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.MediaColumns._ID), "${MediaStore.MediaColumns.RELATIVE_PATH}=?", arrayOf("${Environment.DIRECTORY_DOWNLOADS}/$subfolder/$name/"), null)?.use { it.count > 0 } ?: false
 
-    // sub: a subfolder of Downloads/Media Saver (slideshow images).
-    private fun store(src: File, folder: String?, sub: String? = null, name: String = src.name): JSObject {
+    // sub: a subfolder of Downloads/Media Saver (slideshow images). keep: src stays (a copy).
+    private fun store(src: File, folder: String?, sub: String? = null, name: String = src.name, keep: Boolean = false): JSObject {
         val mime = mimeOf(name)
         val resolver = context.contentResolver
         // A copy that fails (storage full) leaves no broken file behind.
@@ -140,7 +151,7 @@ class VideoFilesPlugin : Plugin() {
             JSObject().put("uri", uri.toString()).put("name", saved).put("file", path)
         }
         result.put("size", src.length())
-        src.delete()
+        if (!keep) src.delete()
         return result
     }
 
@@ -157,11 +168,16 @@ class VideoFilesPlugin : Plugin() {
     /** uris: saved files. Resolves { files: [{ uri, exists, size }] } so the history can mark missing files. */
     @PluginMethod
     fun stat(call: PluginCall) = background(call) {
-        val out = JSArray()
-        call.getArray("uris")?.toList<String>().orEmpty().forEach { u ->
-            val size = sizeOf(Uri.parse(u))
-            out.put(JSObject().put("uri", u).put("exists", size != null).put("size", size ?: 0))
+        val uris = call.getArray("uris")?.toList<String>().orEmpty()
+        // Several at once: a history holds up to 500, and each asks another app's provider.
+        val pool = Executors.newFixedThreadPool(8)
+        val sizes = try {
+            uris.map { u -> pool.submit(Callable { sizeOf(Uri.parse(u)) }) }.map { it.get() }
+        } finally {
+            pool.shutdown()
         }
+        val out = JSArray()
+        uris.forEachIndexed { i, u -> out.put(JSObject().put("uri", u).put("exists", sizes[i] != null).put("size", sizes[i] ?: 0)) }
         JSObject().put("files", out)
     }
 
@@ -230,6 +246,27 @@ class VideoFilesPlugin : Plugin() {
         null
     }
 
+    /** Deletes the folder a slideshow's images were in (uri: one of them, path: the folder) when nothing is left in it. */
+    @PluginMethod
+    fun deleteFolder(call: PluginCall) = background(call) {
+        val uri = Uri.parse(call.getString("uri"))
+        if (DocumentsContract.isDocumentUri(context, uri) && uri.authority != MediaStore.AUTHORITY) {
+            val root = DocumentsContract.getTreeDocumentId(uri)
+            val parent = DocumentsContract.getDocumentId(uri).substringBeforeLast('/')
+            // Only a folder inside the picked one, never that one.
+            if (parent.length > root.length && parent.startsWith(root)) {
+                val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parent)
+                val left = context.contentResolver.query(children, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)?.use { it.count } ?: 1
+                if (left == 0) DocumentsContract.deleteDocument(context.contentResolver, DocumentsContract.buildDocumentUriUsingTree(uri, parent))
+            }
+        } else {
+            val dir = File(call.getString("path") ?: "")
+            val home = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), subfolder)
+            if (dir.parentFile == home) dir.delete() // only an empty one
+        }
+        null
+    }
+
     // "<name>.<lang>.srt" (or "<name>.srt") saved with the video "<name>.<ext>"; a saved image or MP3 has none
     // (the .srt of a video with the same name stays).
     private fun isSubtitle(candidate: String?, file: String): Boolean {
@@ -250,6 +287,27 @@ class VideoFilesPlugin : Plugin() {
             call.resolve()
         } catch (e: Exception) {
             call.reject("No app can open this file.")
+        }
+    }
+
+    /** Android's share sheet with saved files (uris; a slideshow has several). */
+    @PluginMethod
+    fun share(call: PluginCall) {
+        val uris = ArrayList(call.getArray("uris")?.toList<String>().orEmpty().map { Uri.parse(it) })
+        if (uris.isEmpty()) return call.reject("Nothing to share.")
+        try {
+            val types = uris.map { context.contentResolver.getType(it) ?: mimeOf(call.getString("name") ?: "") }.distinct()
+            // One type, or its family ("image/*") when they differ (JPG and MP4 in one post: any).
+            val type = types.singleOrNull() ?: types.map { it.substringBefore('/') }.distinct().singleOrNull()?.let { "$it/*" } ?: "*/*"
+            val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            // The chosen app may read what the clip data names.
+            intent.clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+            context.startActivity(Intent.createChooser(intent, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            call.resolve()
+        } catch (e: Exception) {
+            call.reject("This file could not be shared.")
         }
     }
 
@@ -308,31 +366,102 @@ class VideoFilesPlugin : Plugin() {
     private fun filePicked(call: PluginCall, result: ActivityResult) {
         val uri = result.data?.data
         if (result.resultCode != Activity.RESULT_OK || uri == null) return call.resolve(JSObject())
+        background(call) { copyIn(uri, call) }
+    }
+
+    // Copies a file into app storage as a pick. Folders named by time: the last 2 (with this one, 3) stay, and those a
+    // history entry still uses (keep).
+    private fun copyIn(uri: Uri, call: PluginCall): JSObject {
+        val keep = call.getArray("keep")?.toList<String>().orEmpty().toSet()
+        pickedDir.listFiles()?.filter { it.name !in keep }?.sortedByDescending { it.name }?.drop(2)?.forEach { it.deleteRecursively() }
+        val name = (displayName(uri) ?: "file").replace('/', '_')
+        val file = File(File(pickedDir, System.currentTimeMillis().toString()).apply { mkdirs() }, name)
+        val input = context.contentResolver.openInputStream(uri) ?: throw Exception("The file could not be opened.")
+        input.use { i -> file.outputStream().use { i.copyTo(it) } }
+        return JSObject().put("path", file.absolutePath).put("name", name).put("size", file.length())
+    }
+
+    /** "Trim or edit…": a saved file (uri) copied into app storage like a picked one. Resolves { path, name, size }. */
+    @PluginMethod
+    fun copySaved(call: PluginCall) = background(call) { copyIn(Uri.parse(call.getString("uri") ?: throw Exception("uri is required")), call) }
+
+    /**
+     * "Find the file…": the system file picker for a saved file that was moved; the app may open it from then on, also
+     * after a restart. mime: its kind. Resolves { uri, name, path (readable), size }, or {} when canceled.
+     */
+    @PluginMethod
+    fun pickSaved(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(call.getString("mime") ?: "*/*")
+            .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        startActivityForResult(call, intent, "savedPicked")
+    }
+
+    @ActivityCallback
+    private fun savedPicked(call: PluginCall, result: ActivityResult) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) return call.resolve(JSObject())
         background(call) {
-            // Folders named by time: the last 2 (with this one, 3) stay, and those a history entry still uses (keep).
-            val keep = call.getArray("keep")?.toList<String>().orEmpty().toSet()
-            pickedDir.listFiles()?.filter { it.name !in keep }?.sortedByDescending { it.name }?.drop(2)?.forEach { it.deleteRecursively() }
-            val name = (displayName(uri) ?: "file").replace('/', '_')
-            val file = File(File(pickedDir, System.currentTimeMillis().toString()).apply { mkdirs() }, name)
-            val input = context.contentResolver.openInputStream(uri) ?: throw Exception("The file could not be opened.")
-            input.use { i -> file.outputStream().use { i.copyTo(it) } }
-            JSObject().put("path", file.absolutePath).put("name", name).put("size", file.length())
+            val granted = (result.data?.flags ?: 0) and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, granted) } // a provider that gives none: until the app restarts
+            val name = displayName(uri) ?: throw Exception("The file could not be opened.")
+            val id = runCatching { DocumentsContract.getDocumentId(uri).substringAfter(':') }.getOrDefault("")
+            JSObject().put("uri", uri.toString()).put("name", name).put("path", if (id.endsWith(name)) id else name).put("size", sizeOf(uri) ?: 0)
         }
+    }
+
+    /** Saves text where the user chooses in the system's own window (the exported settings). Resolves { name }, or {} when canceled. */
+    @PluginMethod
+    fun saveText(call: PluginCall) {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, call.getString("name"))
+        startActivityForResult(call, intent, "textPlaced")
+    }
+
+    @ActivityCallback
+    private fun textPlaced(call: PluginCall, result: ActivityResult) {
+        val uri = result.data?.data
+        if (result.resultCode != Activity.RESULT_OK || uri == null) return call.resolve(JSObject())
+        background(call) {
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw Exception("The file could not be saved there.")
+            out.use { it.write((call.getString("text") ?: "").toByteArray()) }
+            JSObject().put("name", displayName(uri) ?: call.getString("name"))
+        }
+    }
+
+    private val downloads = java.util.concurrent.ConcurrentHashMap<String, HttpURLConnection>()
+
+    /** Stops the download with this id, which then fails. */
+    @PluginMethod
+    fun cancelDownload(call: PluginCall) = background(call) {
+        call.getString("id")?.let { downloads.remove(it)?.disconnect() }
+        null
     }
 
     /** Saves url to path (a slide, a sound, a channel picture) with the given request headers. Resolves { size }. */
     @PluginMethod
     fun download(call: PluginCall) = background(call) {
         val file = File(call.getString("path") ?: throw Exception("path is required"))
+        val id = call.getString("id") ?: throw Exception("id is required")
         val conn = URL(call.getString("url") ?: throw Exception("url is required")).openConnection() as HttpURLConnection
         conn.connectTimeout = 20000
         conn.readTimeout = 60000
+        downloads[id] = conn
         call.getObject("headers")?.let { h -> h.keys().forEach { conn.setRequestProperty(it, h.getString(it)) } }
         try {
             if (conn.responseCode !in 200..299) throw Exception("HTTP ${conn.responseCode}")
             file.parentFile?.mkdirs()
-            conn.inputStream.use { input -> file.outputStream().use { input.copyTo(it) } }
+            conn.inputStream.use { input ->
+                file.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        if (!downloads.containsKey(id)) throw Exception("Canceled.")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
         } finally {
+            downloads.remove(id)
             conn.disconnect()
         }
         JSObject().put("size", file.length())
@@ -343,8 +472,8 @@ class VideoFilesPlugin : Plugin() {
     fun saveThumb(call: PluginCall) = background(call) {
         val file = File(thumbDir, "${call.getString("id")}.jpg")
         val url = call.getString("url") ?: throw Exception("url is required")
-        // A file on this device: its picture as a data: URL (downloader/local-file.js).
-        if (url.startsWith("data:image/jpeg;base64,")) file.writeBytes(Base64.decode(url.substringAfter(','), Base64.DEFAULT))
+        // A file on this device (downloader/local-file.js) or an imported one (main/backup.js): its picture as a data: URL.
+        if (url.startsWith("data:image/")) file.writeBytes(Base64.decode(url.substringAfter(','), Base64.DEFAULT))
         else {
             // Timeouts: a stalled server must not hold the finished download (the default waits forever).
             val conn = URL(url).openConnection().apply { connectTimeout = 20000; readTimeout = 20000 }

@@ -2,15 +2,18 @@
 // (mobile/web/speed.js): video frames with setpts, audio with atempo (keeps the pitch), re-encoded
 // into `tmp` next to the file. Progress comes on stdout as out_time_us=<microseconds>.
 // stereo (a second try): for audio that switches to a channel layout ffmpeg cannot convert (some TikTok uploads
-// end in "LFE+LFE2"), its two channels become plain stereo. The switch restarts the filters, so the timestamps
-// are scaled before atempo, which would otherwise start again at the unscaled time and leave a gap.
+// end in "LFE+LFE2"), its two channels become plain stereo.
 // mute (Remove sound): the video alone, without its audio. sharpen ('sharpen' or 'sharpen20', Sharpened): SHARPEN
 // before the re-timing, encoded with that option's settings.
+// The sound at another speed. Its timestamps are scaled before atempo, which goes on from the first one it gets: sound
+// that starts after the picture, or again when a switch of layout restarts the filters, would come too late (or early).
+const tempo = (factor) => `asetpts=PTS/${factor},atempo=${factor}`;
+
 function speedArgs(file, factor, stereo = false, mute = false, sharpen = '') {
   const dot = file.lastIndexOf('.');
   const ext = file.slice(dot);
   const tmp = `${file.slice(0, dot)}.speed-tmp${ext}`;
-  const audio = `${stereo ? `channelmap=channel_layout=stereo,asetpts=PTS/${factor},` : ''}atempo=${factor}`;
+  const audio = `${stereo ? 'channelmap=channel_layout=stereo,' : ''}${tempo(factor)}`;
   const video = `[0:v]${sharpen ? `${SHARPEN},` : ''}setpts=PTS/${factor},${EVEN}[v]`;
   const x264 = ['-c:v', 'libx264', ...(SHARPENED[sharpen] || SHARPENED.sharpen20)]; // a plain speed change: CRF 20
   const args = ext.toLowerCase() === '.mp3'
@@ -33,27 +36,24 @@ const SHARPENED = { sharpen: ['-preset', 'faster', '-crf', '12', '-pix_fmt', 'yu
 const EVEN = 'crop=trunc(iw/2)*2:trunc(ih/2)*2';
 
 // Sharpened at normal speed: the video through SHARPEN; its sound (unless mute) and embedded subtitles copied.
-// For runFfmpeg (downloader/ffmpeg.js), into `out`: the file itself, or for a WebM, MKV... an MP4 next to it, whose
-// sound and subtitles are then encoded for MP4.
+// For runFfmpeg (downloader/ffmpeg.js); a WebM, MKV... becomes an MP4, whose sound and subtitles are then encoded for it.
 function sharpenArgs(file, mute, sharpen) {
   const dot = file.lastIndexOf('.');
   const mp4 = /\.mp4$/i.test(file);
   return {
-    out: mp4 ? file : `${file.slice(0, dot)}.mp4`,
     tmp: `${file.slice(0, dot)}.sharpen-tmp.mp4`,
     args: ['-i', file, '-map', '0:v:0', ...(mute ? [] : ['-map', '0:a?']), '-map', '0:s?', '-vf', `${SHARPEN},${EVEN}`,
       '-c:v', 'libx264', ...SHARPENED[sharpen], ...(mp4 ? ['-c:a', 'copy', '-c:s', 'copy'] : ['-c:a', 'aac', '-b:a', '192k', '-c:s', 'mov_text']), '-movflags', '+faststart'],
   };
 }
 
-// A WebM (some sites send only that) as the MP4 the app saves, before a speed change or Remove music, which WebM
-// cannot hold; clip ({ start, end }): cut in the same encode, as yt-dlp cannot clip a WebM with clipArgs. For runFfmpeg.
+// A clip ({ start, end }) of a downloaded file as an MP4, cut and encoded here: yt-dlp cannot clip a WebM with clipArgs.
+// For runFfmpeg.
 function toMp4Args(file, clip, sharpen) {
   const base = file.slice(0, file.lastIndexOf('.'));
   return {
-    out: `${base}.mp4`,
     tmp: `${base}.sharpen-tmp.mp4`,
-    args: [...(clip ? ['-ss', String(clip.start), '-to', String(clip.end)] : []), '-i', file, '-map', '0:v:0', '-map', '0:a?', '-map', '0:s?', '-vf', sharpen ? `${SHARPEN},${EVEN}` : EVEN,
+    args: ['-ss', String(clip.start), '-to', String(clip.end), '-i', file, '-map', '0:v:0', '-map', '0:a?', '-map', '0:s?', '-vf', sharpen ? `${SHARPEN},${EVEN}` : EVEN,
       '-c:v', 'libx264', ...SHARPENED[sharpen || 'sharpen'], '-c:a', 'aac', '-b:a', '192k', '-c:s', 'mov_text', '-movflags', '+faststart'],
   };
 }
@@ -71,6 +71,12 @@ function muteArgs(file) {
   return { tmp: `${file.slice(0, dot)}.mute-tmp${file.slice(dot)}`, args: ['-i', file, '-map', '0', '-c', 'copy', '-an', '-dn', '-movflags', '+faststart'] };
 }
 
+// How much of a clip yt-dlp's ffmpeg has written (0..1), from a line of its own progress ("... time=00:00:05.20 ..."), or null.
+function clipProgress(line, seconds) {
+  const m = line.match(/\btime=(\d+):(\d\d):(\d\d(?:\.\d+)?)/);
+  return m && seconds ? Math.min(1, (m[1] * 3600 + m[2] * 60 + Number(m[3])) / seconds) : null;
+}
+
 // What ffmpeg says when a file has no audio stream for the audio filter (a video without sound).
 const NO_AUDIO = /Stream specifier ':a'.*matches no streams/;
 
@@ -80,4 +86,4 @@ function speedProgress(chunk, seconds, factor) {
   return m && seconds ? Math.min(1, Number(m.pop().split('=')[1]) / 1e6 / (seconds / factor)) : null;
 }
 
-module.exports = { speedArgs, muteArgs, sharpenArgs, toMp4Args, clipArgs, speedProgress, NO_AUDIO, SHARPEN, SHARPENED, EVEN };
+module.exports = { speedArgs, tempo, muteArgs, sharpenArgs, toMp4Args, clipArgs, clipProgress, speedProgress, NO_AUDIO, SHARPEN, SHARPENED, EVEN };

@@ -12,8 +12,9 @@ const { AUDIO, customName } = require('./sound-file');
 const ASSETS = app.isPackaged ? path.join(process.resourcesPath, 'sounds') : path.join(__dirname, '..', 'assets', 'sounds');
 const CUSTOM = path.join(app.getPath('userData'), 'sounds');
 
-// Before app ready: <audio> needs a streaming scheme.
-protocol.registerSchemesAsPrivileged([{ scheme: 'vs-sound', privileges: { stream: true, supportFetchAPI: true } }]);
+// Before app ready: <audio> and <video> need a streaming scheme. All in one call (a second one would replace the first):
+// vs-media is main/media.js's.
+protocol.registerSchemesAsPrivileged(['vs-sound', 'vs-media'].map((scheme) => ({ scheme, privileges: { stream: true, supportFetchAPI: true } })));
 
 // Audio file names in assets/sounds/ (none when the folder is missing).
 function list() {

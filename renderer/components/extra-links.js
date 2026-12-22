@@ -2,6 +2,7 @@ import { $, h, icons, reveal } from '../lib/dom.js';
 import { detect, firstLink, allLinks, clipboardText, INVALID } from './url-input.js';
 import { lengthOf } from './preview.js';
 import { showToast } from './toast.js';
+import { cookieButton } from './add-cookies.js';
 
 // Settings > Accessibility > Several links at once: link bars 2 to 10 under the first link and its preview
 // (url-input.js, preview.js). An empty one follows each filled bar; each shows its own preview. app.js saves all the
@@ -10,15 +11,16 @@ const MAX = 9; // and the first one: 10
 const root = $('extra-links');
 const touch = document.documentElement.dataset.platform === 'android';
 let on = false; // the setting
+let once = false; // on for the links pasted together only ("Load all 4" with the setting off), until they are cleared
 let base = false; // the first bar holds a link others can join
-let bars = []; // { el, input, badge, msg, clear, card, parts, timer, asked: its link, token: the fetch running, info, slot }
+let bars = []; // { el, input, badge, msg, clear, card, parts, timer, asked: its link, token: the fetch running, info, taken: its video is in another bar, slot }
 let slots = 0; // each bar fetches on its own (the first one is slot 0), so one does not stop another's
 let waiting = []; // links pasted into the first bar with its own: they fill the next bars once that one has loaded
 let tries = 0; // how many of them may still take the first one's place when it cannot be joined (next())
-let app = {}; // { onChange(), onSubmit(), isTaken(url), onUpdate(again): its button's action, or false } from app.js
+let app = {}; // { onChange(), onSubmit(), isTaken(url, info), onUpdate(again): its button's action, or false } from app.js
 
 export const isSingle = (info) => info?.kind === 'video' || info?.kind === 'slideshow';
-const active = () => on && base;
+const active = () => (on || once) && base;
 export const infos = () => (active() ? bars.flatMap((b) => b.info || []) : []);
 export const loading = () => active() && bars.some((b) => b.token);
 
@@ -29,6 +31,7 @@ export function init(handlers) {
 export function setEnabled(value) {
   if (on === value) return;
   on = value;
+  once = false;
   if (value) sync();
   else reset();
   app.onChange();
@@ -36,26 +39,44 @@ export function setEnabled(value) {
 
 export function setBase(value) {
   base = value;
+  if (once && !value && !waiting.length && !bars.some((b) => b.info || b.token)) return reset(); // all cleared: one bar again
   sync();
   pour();
+  if (value) askAgain();
 }
+
+// Bars whose video was in another bar: once more, since that one was cleared or holds another link now.
+const askAgain = () => bars.filter((b) => b.taken).forEach((b) => load(b, b.asked));
+
+// The same video, also through another kind of link (youtube.com/shorts/... and watch?v=...).
+export const sameVideo = (a, b) => a.url === b.url || (a.platform === b.platform && a.platform !== 'other' && !!a.id && a.id === b.id);
 
 // Drops every extra link (a new start, or the setting turned off).
 export function reset() {
   for (const b of bars) drop(b);
   bars = [];
   waiting = [];
+  once = false;
   root.replaceChildren();
   sync();
 }
 
 // Several links pasted into the first bar: gives its own (the first), the others wait for it; '' for a single link.
 export function split(text) {
-  const links = on ? allLinks(text) : [];
+  const links = on || once ? allLinks(text) : [];
   if (links.length < 2) return '';
   waiting = links.slice(1);
   tries = waiting.length;
   return links[0];
+}
+
+// "Load all 4" (url-input.js): the others wait for the first one like those above.
+export function loadAll(links) {
+  once = !on;
+  waiting = links.slice(1);
+  tries = waiting.length;
+  sync();
+  pour();
 }
 
 // The waiting links go into the next bars.
@@ -87,7 +108,7 @@ export function take() {
   const bar = bars.find((b) => b.info);
   if (!bar) return '';
   const { url } = bar.info;
-  remove(bar);
+  remove(bar, false, true); // setBase() asks again, once the first bar holds this link
   return url;
 }
 
@@ -172,7 +193,7 @@ function setError(bar, text, retry, update) {
   bar.input.setAttribute('aria-invalid', String(!!text));
   bar.msg.replaceChildren();
   if (!text) return;
-  bar.msg.append(h('span', { textContent: text }));
+  bar.msg.append(h('span', { textContent: text }), ...cookieButton(text, retry));
   const button = update ? ['Update engine and retry', update] : retry && ['Try again', retry];
   if (button) bar.msg.append(h('button', { className: 'btn btn-ghost', type: 'button', textContent: button[0], onclick: button[1] }));
 }
@@ -181,20 +202,26 @@ function setError(bar, text, retry, update) {
 function drop(bar) {
   const had = !!(bar.info || bar.token);
   clearTimeout(bar.timer);
+  if (bar.token) {
+    window.api.cancelInfo(bar.slot);
+    bar.token.stop?.(); // its turn goes to the next bar at once
+  }
   bar.asked = '';
+  bar.taken = false;
   bar.info = bar.token = null;
   bar.card.hidden = true;
   setError(bar, '');
   return had;
 }
 
-function remove(bar, focus) {
+function remove(bar, focus, quiet) {
   drop(bar);
   bars = bars.filter((b) => b !== bar);
   bar.el.remove();
   sync();
   if (focus) (bars.at(-1)?.input || $('url')).focus();
   app.onChange();
+  if (!quiet) askAgain();
 }
 
 // As the first bar: a valid link loads after a short pause, errors wait for blur, paste or Enter.
@@ -212,6 +239,7 @@ function check(bar, { now = false, showError = false } = {}) {
 }
 
 function fill(bar, text) {
+  if (!bar.info && !bar.token) bar.asked = ''; // the link that failed there, pasted again, is tried again
   const [first, ...others] = allLinks(text);
   bar.input.value = (others.length ? first : firstLink(text) || text).trim();
   check(bar, { now: true, showError: true });
@@ -234,7 +262,7 @@ async function fetchInfo(bar, url, token) {
   if (bar.token !== token) return turns.shift()?.(); // gone meanwhile: the next one's turn
   fetching++;
   try {
-    return await window.api.fetchInfo(url, bar.slot);
+    return await Promise.race([window.api.fetchInfo(url, bar.slot), new Promise((resolve) => (token.stop = resolve))]);
   } finally {
     fetching--;
     turns.shift()?.();
@@ -245,7 +273,7 @@ async function load(bar, url) {
   const token = {};
   clearTimeout(bar.timer);
   setError(bar, '');
-  Object.assign(bar, { asked: url, token, info: null });
+  Object.assign(bar, { asked: url, token, info: null, taken: false });
   bar.title.textContent = 'Fetching video info';
   bar.channel.textContent = bar.length.textContent = '';
   bar.img.removeAttribute('src');
@@ -257,11 +285,11 @@ async function load(bar, url) {
   if (bar.token !== token) return; // another link, or the bar is gone
   bar.token = null;
   const info = r.info && { ...r.info, url: r.info.url || url };
-  const taken = info && (app.isTaken(info.url) || bars.some((b) => b.info?.url === info.url));
+  const taken = info && (app.isTaken(info.url, info) || bars.some((b) => b.info && sameVideo(b.info, info)));
   const again = () => bar.asked === url && load(bar, url); // not over a link typed there since
   if (!r.ok) setError(bar, r.error, again, r.update && app.onUpdate(again));
   else if (!isSingle(info)) setError(bar, 'Only single videos and photo posts can be added here. Use the first link bar for a playlist, profile or sound.');
-  else if (taken) setError(bar, 'This link is already in another bar.');
+  else if (taken) (bar.taken = true), setError(bar, 'This link is already in another bar.');
   else show(bar, info);
   bar.card.hidden = !bar.info;
   app.onChange();

@@ -3,6 +3,7 @@
 // and reels stay with yt-dlp.
 const http = require('./http');
 const { valuesOf, firstLine } = require('./page-data');
+const { dayOf } = require('./title');
 
 const POST_HIDDEN = 'Instagram did not show this post. It may be private or removed, or Instagram is limiting requests: try again in a minute.';
 const PROFILE_HIDDEN = 'Instagram did not show this profile. It may not exist, or Instagram is limiting requests: try again in a minute.';
@@ -29,6 +30,7 @@ async function readPost(url) {
     title: firstLine(media.caption?.text) || (user.username ? `${items.length > 1 ? 'Photos' : 'Photo'} by @${user.username}` : `Instagram post ${code}`),
     channel: user.full_name || user.username || '',
     user: user.username || '',
+    day: dayOf(media.taken_at),
     site: 'Instagram',
     images: items.map((m) => [imageOf(m)]),
     videos: items.map((m) => m.video_versions?.[0]?.url || ''),

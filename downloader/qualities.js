@@ -16,7 +16,7 @@ function sharpenedRes(sizes) {
 
 function youtubeQualities(raw, vertical) {
   const dim = vertical ? 'width' : 'height'; // the short side, so "1080p" means the same for Shorts
-  const sizes = raw.formats.filter((f) => f.vcodec && f.vcodec !== 'none' && f[dim]).map((f) => f[dim]);
+  const sizes = raw.formats.filter((f) => f.vcodec !== 'none' && f[dim]).map((f) => f[dim]); // some sites give a size but no codec
   const has = (p) => sizes.some((d) => Math.abs(d - p) <= p * 0.12); // 1072 still counts as 1080
   const steps = STEPS.filter(has);
   const max = Math.max(0, ...sizes);

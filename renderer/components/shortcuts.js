@@ -1,11 +1,18 @@
 import { $, h } from '../lib/dom.js';
+import { undo } from './toast.js';
 
 const mac = /Mac/i.test(navigator.platform);
 const MOD = mac ? 'Cmd' : 'Ctrl';
 const LIST = [
   ['Paste link', [MOD, 'V']],
   ['Clear link (in the link field)', ['Esc']],
+  ['Open a file from this device', [MOD, 'O']],
   ['Download', [MOD, 'Enter']],
+  ['Search downloads', [MOD, 'F']],
+  ['Select all downloads', [MOD, 'A']],
+  ['Select several in a row', ['Shift', 'Click']],
+  ['Play a download here', ['Space']],
+  ['Undo, while the message shows', [MOD, 'Z']],
   ['Settings', [MOD, ',']],
   ['Close Settings', ['Esc']], // the popover's own light dismiss
 ];
@@ -15,11 +22,11 @@ const typing = (el) => el?.matches?.('input:not([type=checkbox]):not([type=radio
 
 // The key pressed, whatever Caps Lock says; on a layout that types no Latin character there (Arabic, Cyrillic...),
 // the key at that place on the keyboard.
-const keyOf = (e) => (/^[\x20-\x7e]$/.test(e.key) ? e.key.toLowerCase() : { KeyV: 'v', Comma: ',' }[e.code] || e.key);
+const keyOf = (e) => (/^[\x20-\x7e]$/.test(e.key) ? e.key.toLowerCase() : { KeyV: 'v', KeyO: 'o', KeyF: 'f', KeyZ: 'z', Comma: ',' }[e.code] || e.key);
 
-// onDownload starts the download, onPaste pastes a link (url-input.js, also when its button is Files); the settings
-// popover handles the rest.
-export function init({ onDownload, onPaste }) {
+// onDownload starts the download, onPaste pastes a link and onOpenFile picks a file (url-input.js, whichever its button
+// is), onSearch goes to the history's search; the settings popover handles the rest.
+export function init({ onDownload, onPaste, onOpenFile, onSearch }) {
   $('shortcut-list').replaceChildren(...LIST.flatMap(([what, keys]) => [h('dt', { textContent: what }), h('dd', {}, ...keys.map((k) => h('kbd', { textContent: k })))]));
   $('settings-button').title = `Settings (${MOD}+,)`;
   $('download').title = `${MOD}+Enter`;
@@ -35,6 +42,16 @@ export function init({ onDownload, onPaste }) {
     if (key === 'v' && !typing(document.activeElement)) {
       e.preventDefault();
       if (!$('paste').disabled) onPaste();
+    } else if (key === 'z') {
+      // A text field with something typed keeps its own undo.
+      if (typing(document.activeElement) && document.queryCommandEnabled('undo')) return;
+      if (undo()) e.preventDefault();
+    } else if (key === 'o') {
+      e.preventDefault();
+      onOpenFile();
+    } else if (key === 'f') {
+      e.preventDefault();
+      onSearch();
     } else if (e.key === 'Enter') {
       e.preventDefault();
       onDownload();

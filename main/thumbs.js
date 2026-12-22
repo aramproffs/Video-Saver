@@ -10,16 +10,18 @@ const EXT = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 // Saves the image for a history entry; returns the file name, or null when it cannot be fetched.
 async function save(id, url) {
-  if (/^data:image\/jpeg;base64,/.test(url || '')) { // a file on this device: its picture made by ffmpeg (local-file.js)
+  const data = /^data:(image\/(?:jpeg|png|webp));base64,/.exec(url || ''); // a file on this device: its picture made by ffmpeg (local-file.js); an imported one (backup.js)
+  if (data) {
     try {
+      const name = `${id}.${EXT[data[1]]}`;
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, `${id}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
-      return `${id}.jpg`;
+      fs.writeFileSync(path.join(dir, name), Buffer.from(url.split(',')[1], 'base64'));
+      return name;
     } catch {
       return null;
     }
   }
-  if (!/^https:\/\//i.test(url || '')) return null; // the link comes from site metadata: never a local file
+  if (!/^https?:\/\//i.test(url || '')) return null; // the link comes from site metadata: never a local file
   try {
     const res = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); // a stalled server must not hold the finished download
     if (!res.ok) return null;
@@ -30,6 +32,20 @@ async function save(id, url) {
   } catch {
     return null;
   }
+}
+
+// { <history id>: its picture as a data: URL }, for a backup; the newest first, up to 60 MB together.
+async function asData(entries) {
+  const out = {};
+  let left = 60 * 1024 * 1024;
+  for (const h of entries) {
+    const type = h.thumb && Object.keys(EXT).find((t) => h.thumb.endsWith(`.${EXT[t]}`));
+    const bytes = type && (await fs.promises.readFile(path.join(dir, path.basename(h.thumb))).catch(() => null));
+    if (!bytes || bytes.length > left) continue;
+    left -= bytes.length;
+    out[h.id] = `data:${type};base64,${bytes.toString('base64')}`;
+  }
+  return out;
 }
 
 // Deletes thumbnails no history entry points to any more.
@@ -45,4 +61,4 @@ function register() {
   protocol.handle('vs-thumb', (req) => net.fetch(pathToFileURL(path.join(dir, path.basename(new URL(req.url).pathname))).href));
 }
 
-module.exports = { save, prune, register };
+module.exports = { save, asData, prune, register };

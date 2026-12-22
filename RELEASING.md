@@ -20,7 +20,7 @@ One release holds all three: the Windows and Mac files below plus the three rele
 Attach them to the same release (by hand; `npm run release:desktop` uploads only the Windows files).
 
 1. Raise `version` in `package.json` (for example 0.2.0 to 0.3.0). The Android build uses the same version.
-2. Build: `npm run dist`. This writes to `dist/`:
+2. Build: `npm run dist`. It fetches the latest yt-dlp first, then writes to `dist/`:
    - `Media-Saver-Setup-<version>.exe`
    - `Media-Saver-Setup-<version>.exe.blockmap`
    - `latest.yml` (version and checksum; the app reads this to find the update)

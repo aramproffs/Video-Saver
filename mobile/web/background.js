@@ -3,6 +3,7 @@
 // battery optimization. Android-only UI is added here, so the shared renderer/index.html stays as is.
 import { VideoEngine } from './engine.js';
 import { formatBytes } from '../../renderer/lib/bytes.js';
+import { NO_PAUSE } from '../../renderer/lib/stages.js';
 import prefs from '../../main/prefs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,8 +11,12 @@ let title = 'Downloading';
 let last = 0;
 let shown = false; // the ongoing notification is up
 
-// Notification buttons press the same buttons as the in-app progress block (Pause toggles Resume).
-VideoEngine.addListener('action', ({ action }) => $(action === 'cancel' ? 'cancel' : 'pause')?.click());
+// Notification buttons press the same buttons as the in-app progress block. One button there is Pause and Resume: a
+// second tap on Pause, before the notification shows Resume, must not resume.
+VideoEngine.addListener('action', ({ action }) => {
+  const button = $(action === 'cancel' ? 'cancel' : 'pause');
+  if (button && (action === 'cancel' || button.textContent.toLowerCase() === action)) button.click();
+});
 
 // With "Show a notification" off (Settings) there is no ongoing notification either (prefsChanged hides one that is
 // up); turned on during a download, it comes back at the next progress update.
@@ -31,16 +36,17 @@ export function begin(name) {
 // Progress events (same shape the renderer gets), sent to the notification at most twice a second. The ffmpeg step
 // after the download starts its bar at 0% again, so it is named ("Sharpening, 37%"); the buttons follow the app's
 // (renderer/components/progress.js): no Pause during that step, neither button while finishing.
-const FFMPEG = /Changing speed|Removing sound|Removing music|Sharpening/;
 export function progress(p) {
   if (p.paused) return status({ active: true, title, text: 'Paused', percent: 0, paused: true });
   if (!p.stage || (Date.now() - last < 500 && p.percent < 1)) return;
   last = Date.now();
   const busy = p.percent == null || /Starting|Finishing|Waiting|Retrying|Resuming/.test(p.stage);
-  const step = FFMPEG.test(p.stage) ? p.stage : '';
-  const parts = [p.batch ? `${p.batch.index + 1} of ${p.batch.total}` : '', busy ? p.stage : step, busy ? '' : `${Math.round(p.percent * 100)}%`, p.speed ? `${formatBytes(p.speed)}/s` : ''];
+  const step = NO_PAUSE.test(p.stage) ? p.stage : '';
+  // A list: how far all of it is, as in the app (Settings > Accessibility > Progress of the whole list).
+  const percent = p.batch?.total > 1 && prefs.get().listProgress ? p.batch.percent : p.percent;
+  const parts = [p.batch ? `${p.batch.index + 1} of ${p.batch.total}` : '', busy ? p.stage : step, busy ? '' : `${Math.round(percent * 100)}%`, p.speed ? `${formatBytes(p.speed)}/s` : ''];
   const finishing = p.stage.endsWith('Finishing');
-  status({ active: true, title, text: parts.filter(Boolean).join(', '), percent: busy ? -1 : Math.round(p.percent * 100), pausable: !finishing && !step, cancelable: !finishing });
+  status({ active: true, title, text: parts.filter(Boolean).join(', '), percent: busy ? -1 : Math.round(percent * 100), pausable: !finishing && !step, cancelable: !finishing });
 }
 
 // Done, failed or canceled: the ongoing notification goes away; a paused download keeps it.

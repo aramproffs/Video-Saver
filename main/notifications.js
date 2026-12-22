@@ -1,18 +1,21 @@
-const { Notification } = require('electron');
+const { Notification, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
 
 const recent = []; // kept: a notification the garbage collector takes no longer answers a click
 
-function notify(title, body, ok) {
+// file: the saved file, which a click shows in its folder (the app when it is gone, or for a failure). Android's
+// notification opens it (uri).
+function notify(title, body, ok, { file = '', uri = '' } = {}) {
   const p = prefs.get();
   if (!p.notifications || !Notification.isSupported()) return;
   // Silent: the app plays its own sound when "Play sound" is on, except Android's channel sound ('system').
   // Failures are always silent.
   const silent = !(ok && p.sound && p.doneSound === 'system');
-  const n = new Notification({ title, body, silent });
-  n.on('click', appWindow.show);
+  const n = new Notification({ title, body, silent, uri });
+  n.on('click', () => (file && fs.existsSync(file) ? shell.showItemInFolder(file) : appWindow.show()));
   recent.push(n);
   if (recent.length > 20) recent.shift();
   n.show();
@@ -23,10 +26,10 @@ function notifyResult(r) {
   if (r.paused || r.cancelled) return;
   if (r.batch) {
     const skipped = r.skipped.length ? ` ${r.skipped.length} skipped.` : '';
-    return notify('List download finished', `Downloaded ${r.done} of ${r.total}.${skipped}`, r.done > 0); // also channels, profiles
+    return notify('List download finished', `Downloaded ${r.done} of ${r.total}.${skipped}`, r.done > 0, { file: r.file, uri: r.uri }); // also channels, profiles
   }
   // A file on this device (r.local) was saved, not downloaded.
-  if (r.ok) return notify(`${r.local ? 'Saved' : 'Download complete'}: ${path.basename(r.result.file)}`, '', true);
+  if (r.ok) return notify(`${r.local ? 'Saved' : 'Download complete'}: ${r.result.parts ? `${r.result.parts.length} chapters of ${r.result.title}` : path.basename(r.result.file)}`, '', true, r.result);
   notify(`${r.local ? 'Could not save' : 'Download failed'}: ${r.title || 'video'}`, r.error, false);
 }
 

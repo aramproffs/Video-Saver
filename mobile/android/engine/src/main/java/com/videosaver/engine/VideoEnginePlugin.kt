@@ -29,7 +29,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.locks.ReentrantReadWriteLock
 
 /**
  * Runs yt-dlp (bundled by youtubedl-android with Python, QuickJS and ffmpeg) for the shared JS
@@ -45,6 +49,7 @@ class VideoEnginePlugin : Plugin() {
     private var ready: Deferred<Unit>? = null
 
     override fun load() {
+        context.cacheDir.listFiles { f -> f.name.startsWith(RUN_COOKIES) }?.forEach { it.delete() } // of runs the app was closed in
         DownloadService.channels(context)
         // Pause/Resume/Cancel from the ongoing notification reach the app as "action" events.
         DownloadService.onAction = { action -> notifyListeners("action", JSObject().put("action", action)) }
@@ -226,12 +231,17 @@ class VideoEnginePlugin : Plugin() {
         scope.launch {
             try {
                 ensureInit().await()
-                call.resolve(JSObject().put("version", YoutubeDL.getInstance().versionName(context)).put("workDir", workDir().absolutePath))
+                call.resolve(JSObject().put("version", YoutubeDL.getInstance().versionName(context)).put("workDir", workDir().absolutePath)
+                    .put("needsFolder", Build.VERSION.SDK_INT < 29)) // VideoFilesPlugin.publish
             } catch (e: Throwable) {
                 call.reject(e.message ?: "The download engine could not start.")
             }
         }
     }
+
+    // Held for reading by every yt-dlp run, and for writing while an update takes its file's place: yt-dlp reads its own
+    // file while it runs.
+    private val engineUse = ReentrantReadWriteLock()
 
     /**
      * args: yt-dlp arguments, with "--" before the URL(s). With stream=true every output line
@@ -241,16 +251,31 @@ class VideoEnginePlugin : Plugin() {
     @PluginMethod
     fun run(call: PluginCall) {
         val id = call.getString("id") ?: return call.reject("id is required")
-        val args = call.getArray("args")?.toList<String>() ?: return call.reject("args are required")
+        val args = call.getArray("args")?.toList<String>()?.toMutableList() ?: return call.reject("args are required")
         val stream = call.getBoolean("stream", false) ?: false
         scope.launch {
+            var cookies: File? = null
             try {
                 ensureInit().await()
+                // yt-dlp rewrites its --cookies file on exit: each run gets a copy of its own.
+                val jar = args.indexOf("--cookies")
+                if (jar >= 0) {
+                    val saved = File(args[jar + 1])
+                    if (saved.exists()) {
+                        cookies = saved.copyTo(File(context.cacheDir, "$RUN_COOKIES$id.txt"), overwrite = true)
+                        args[jar + 1] = cookies!!.absolutePath
+                    } else repeat(2) { args.removeAt(jar) } // cleared meanwhile
+                }
                 val sep = args.indexOf("--")
                 val request = YoutubeDLRequest(if (sep >= 0) args.subList(sep + 1, args.size) else emptyList())
                 request.addCommands(if (sep >= 0) args.subList(0, sep) else args)
-                val response = YoutubeDL.getInstance().execute(request, id, stream) { _, _, line ->
-                    if (stream) notifyListeners("line", JSObject().put("id", id).put("line", line))
+                engineUse.readLock().lock()
+                val response = try {
+                    YoutubeDL.getInstance().execute(request, id, stream) { _, _, line ->
+                        if (stream) notifyListeners("line", JSObject().put("id", id).put("line", line))
+                    }
+                } finally {
+                    engineUse.readLock().unlock()
                 }
                 call.resolve(JSObject().put("code", response.exitCode).put("out", response.out).put("err", response.err))
             } catch (e: YoutubeDL.CanceledException) {
@@ -258,6 +283,8 @@ class VideoEnginePlugin : Plugin() {
             } catch (e: Throwable) {
                 // A non-zero exit lands here; the message holds yt-dlp's error output.
                 call.resolve(JSObject().put("code", 1).put("err", e.message ?: ""))
+            } finally {
+                cookies?.delete()
             }
         }
     }
@@ -337,15 +364,48 @@ class VideoEnginePlugin : Plugin() {
         }
     }
 
+    private fun open(url: String) = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 20000; readTimeout = 30000 }
+
+    /**
+     * The latest yt-dlp of a channel, downloaded next to the one in use and swapped in at a moment when none runs
+     * (youtubedl-android's own update replaces it at once, under a running one). Its version is noted where
+     * youtubedl-android keeps it. False when it is the one in use.
+     */
+    @Synchronized
+    private fun renewYtDlp(nightly: Boolean): Boolean {
+        val release = JSONObject(open("https://api.github.com/repos/yt-dlp/${if (nightly) "yt-dlp-nightly-builds" else "yt-dlp"}/releases/latest").inputStream.bufferedReader().use { it.readText() })
+        val version = release.getString("tag_name")
+        val prefs = context.getSharedPreferences("youtubedl-android", Context.MODE_PRIVATE)
+        if (prefs.getString("dlpVersion", null) == version) return false
+        val assets = release.getJSONArray("assets")
+        val asset = (0 until assets.length()).map { assets.getJSONObject(it) }.first { it.getString("name") == "yt-dlp" }
+        val dir = File(context.noBackupFilesDir, "youtubedl-android/yt-dlp")
+        val part = File(dir, "yt-dlp.new")
+        try {
+            open(asset.getString("browser_download_url")).inputStream.use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (part.length() != asset.getLong("size")) throw Exception("The download was cut short.")
+            while (!engineUse.writeLock().tryLock()) Thread.sleep(300) // not lock(): runs started meanwhile would wait behind it
+            try {
+                if (!part.renameTo(File(dir, "yt-dlp"))) throw Exception("The new version could not be stored.")
+                prefs.edit().putString("dlpVersion", version).putString("dlpVersionName", release.optString("name", "yt-dlp $version")).apply()
+            } finally {
+                engineUse.writeLock().unlock()
+            }
+        } finally {
+            part.delete()
+        }
+        return true
+    }
+
     /** Updates yt-dlp to the latest release of channel ("stable" or "nightly"); resolves { status, version }. */
     @PluginMethod
     fun update(call: PluginCall) {
-        val channel = if (call.getString("channel") == "nightly") YoutubeDL.UpdateChannel._NIGHTLY else YoutubeDL.UpdateChannel._STABLE
+        val nightly = call.getString("channel") == "nightly"
         scope.launch {
             try {
                 ensureInit().await()
-                val status = YoutubeDL.getInstance().updateYoutubeDL(context, channel)
-                call.resolve(JSObject().put("status", status?.name ?: "").put("version", YoutubeDL.getInstance().versionName(context)))
+                val renewed = renewYtDlp(nightly)
+                call.resolve(JSObject().put("status", if (renewed) "DONE" else "ALREADY_UP_TO_DATE").put("version", YoutubeDL.getInstance().versionName(context)))
             } catch (e: Throwable) {
                 call.reject(e.message ?: "Update failed.")
             }
@@ -363,6 +423,10 @@ class VideoEnginePlugin : Plugin() {
         }
         file.writeText(text)
         call.resolve(JSObject().put("path", file.absolutePath))
+    }
+
+    private companion object {
+        const val RUN_COOKIES = "cookies-run-"
     }
 
     // Where yt-dlp writes while downloading (app-specific storage, no permission needed).

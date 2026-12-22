@@ -3,6 +3,7 @@
 // Order matters: network failures, a missing format and a region block also contain "not available",
 // and YouTube's bot check also says "sign in".
 const UPDATE = 'Could not read this link. The site may have changed: update the download engine and try again.';
+const REFUSED = 'The site refused this download. Try again, or update the download engine.'; // links expire: a new try gets new ones
 const rules = [
   [/getaddrinfo|resolve host|name or service not known|network is unreachable|no route to host|timed out|connection (refused|reset|aborted)|actively refused|unable to connect to proxy|urlopen error|incompleteread|remote end closed/i, 'No network connection. Check your connection and try again.', null],
   // (yt-dlp's "No video formats found!" is no quality problem: it asks to report it, so it reads as UPDATE below.)
@@ -21,6 +22,11 @@ const rules = [
   [/unsupported url|not a valid url/i, 'This link is not supported. Paste a link to a video, sound, post, playlist or profile.', 'url'],
   [/cloudflare/i, 'This site blocks downloads with a bot check (Cloudflare) right now. Try again later.', 'url'],
   [/does not have an? [\w ]+ tab/i, 'This channel does not have that tab. Paste the channel link itself, or a link to one of its playlists.', 'url'],
+  [/this video is protected by a password|--video-password/i, 'This video is protected by a password, so it cannot be downloaded.', 'url'],
+  [/\bdrm\b/i, 'This video is copy protected (DRM), so it cannot be downloaded.', 'url'],
+  [/certificate.?verify.?failed/i, "This site's security certificate could not be checked, so nothing was loaded from it.", 'url'],
+  [/looks truncated|incomplete youtube id/i, 'This link is incomplete. Copy it again.', 'url'],
+  [/unable to download video data: http error 403/i, REFUSED, 'url'],
   [/unable to extract|report this issue|latest version|no working app info|nsig|signature extraction|http error 403/i, UPDATE, 'url'],
   [/unavailable|been removed|not available|does not exist|no longer|unable to find video|unable to download (web ?page|json metadata).*http error (404|410)/i, 'This video was removed or is unavailable.', 'url'],
   [/unable to obtain file audio codec/i, 'This video has no sound to save as MP3.', 'thumbnail'],
@@ -47,6 +53,8 @@ const OWN = {
   'This photo post has none of the slides you chose.': null,
   // ffmpeg steps that fail the same way each time: not tried again
   'Could not make the slideshow file.': null,
+  'Could not cut this video into its chapters.': null,
+  'Could not write the details of this MP3.': null,
   'Could not save the images.': null,
   'Could not save the profile picture.': null,
   'Could not save the banner.': null,
@@ -56,6 +64,10 @@ const OWN = {
   'This story could not be loaded with your cookies. It may have expired (stories last 24 hours), or the sign-in is out of date: import cookies again in Settings.': 'url',
   'TikTok listed no videos here. The account may be private or empty, or TikTok is limiting requests. Try again in a minute.': 'url',
   'This playlist is empty or private.': 'url',
+  'This page lists playlists, not videos. Open one of them and paste its link.': 'url',
+  'This channel has no videos.': 'url',
+  'Choose a save folder first.': 'folder', // Android 7 to 9
+  'The save folder is no longer available. Choose another folder.': 'folder',
   'This slideshow has no sound.': 'url',
   'This channel has no banner.': 'url',
   'This channel has no profile picture.': 'url',
@@ -80,11 +92,15 @@ const fieldOf = (msg) => OWN[msg] ?? rules.find((r) => r[1] === msg)?.[2] ?? nul
 
 // How the retry loop treats a message: wait for the network, give up at once, or retry.
 const NETWORK = rules[0][1];
-const PERMANENT = new Set([...rules.slice(1).map((r) => r[1]), ...Object.keys(OWN)].filter((m) => !/Too many requests|blocking requests/.test(m)));
-const kindOf = (msg) => (msg === NETWORK ? 'network' : PERMANENT.has(msg) ? 'permanent' : 'transient');
+const PERMANENT = new Set([...rules.slice(1).map((r) => r[1]), ...Object.keys(OWN)].filter((m) => m !== REFUSED && !/Too many requests|blocking requests/.test(m)));
+const NOT_YET = /^(Premieres? |This live event |.*not currently live)/i; // nothing a few seconds change ("Premieres in 3 hours.")
+const kindOf = (msg) => (msg === NETWORK ? 'network' : PERMANENT.has(msg) || NOT_YET.test(msg) ? 'permanent' : 'transient');
 
 // Errors an engine update may fix: the app offers "Update engine and retry" for them.
-const needsUpdate = (msg) => msg === UPDATE;
+const needsUpdate = (msg) => msg === UPDATE || msg === REFUSED;
+
+// The message for an ffmpeg (or model) step that failed: its own, or a full disk's.
+const stepError = (output, message) => (/no space left on device|ENOSPC|disk full/i.test(output) ? 'Not enough disk space in the save folder.' : message);
 
 // The ERROR lines decide first, so a warning (say, about subtitles) does not mislabel the real failure.
 // Advice to add cookies only goes to the sites whose cookies are kept (cookies.js), by yt-dlp's "[site]" tag.
@@ -96,8 +112,22 @@ function friendlyError(stderr) {
   // Any other ERROR line, without yt-dlp's "[site] <id>:" prefix (ids may be @handles), as a sentence.
   // No "Download failed" in front: it also shows when a link is only being read.
   const last = stderr.split(/\r?\n/).filter((l) => l.startsWith('ERROR:')).pop();
-  const text = last?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([@\w.-]+:\s)?/, '').trim();
+  // Nor its internals ("(caused by ...)") and advice for the command line ("use the --video-password option").
+  const text = last?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([@\w.-]+:\s)?/, '').replace(/\s*\(caused by .*$/, '').replace(/[,;.]?\s*(please )?(use|try|pass|see|add|set)\b[^.;]*\s--?[a-z][\w-]*[^.;]*/i, '').trim();
   return text ? `${text[0].toUpperCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}` : 'Download failed. Try again.';
 }
 
-module.exports = { friendlyError, kindOf, fieldOf, needsUpdate };
+// The engine's own words for a report ("Copy details", renderer/lib/failure-details.js), without links, ids and folders.
+function detailOf(stderr) {
+  const last = stderr.split(/\r?\n/).filter((l) => l.startsWith('ERROR:')).pop() || '';
+  return last
+    .replace(/^ERROR:\s*/, '')
+    .replace(/\b(?:https?|file):\/\/[^\s'"<>)]+/gi, '[link]')
+    .replace(/(?:[A-Za-z]:[\\/]|\\\\|\/(?:Users|home|storage|data|sdcard|private|var|tmp|Volumes|mnt|media)\/)[^'"\r\n;]*/g, '[path]')
+    .replace(/^(\[[^\]]+\]\s*)[@\w.%-]+:\s/, '$1[id]: ')
+    .slice(0, 500)
+    .trim();
+}
+const engineError = (stderr) => Object.assign(new Error(friendlyError(stderr)), { detail: detailOf(stderr) });
+
+module.exports = { engineError, detailOf, friendlyError, kindOf, fieldOf, needsUpdate, stepError };

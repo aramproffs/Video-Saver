@@ -24,10 +24,11 @@ export function source(kind, prefs) {
 }
 
 let audio = null;
-// `test`: the Play button in Settings. Android's channel sound ('system') otherwise comes with the notification.
+// `test`: the Play button in Settings. Android's channel sound ('system') otherwise comes with the notification, unless
+// "Show a notification" is off.
 export function play(kind, prefs, test = false) {
   const volume = prefs.soundVolume / 100;
-  if (prefs[`${kind}Sound`] === 'system') return test && window.api.playChannelSound?.(volume);
+  if (prefs[`${kind}Sound`] === 'system') return (test || !prefs.notifications) && window.api.playChannelSound?.(volume);
   const src = source(kind, prefs);
   if (!src) return;
   if (window.api.playSound) return window.api.playSound(src, volume);

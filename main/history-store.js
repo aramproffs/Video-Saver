@@ -4,12 +4,23 @@ const crypto = require('crypto');
 const settings = require('./settings');
 const lock = require('./history-lock');
 
-// History entries: { id, status, url, videoId, title, opts, dir, marker, file, format, quality, platform, date }.
+// History entries: { id, status, url, videoId, title, opts, dir, marker, own, file, format, quality, platform, date }.
 // status: 'downloading' | 'paused' | 'interrupted' | 'failed' | 'done'.
-const LIMIT = 50;
+const LIMIT = 500;
 const all = () => settings.get().history;
-// The newest 50; an unfinished download (Resume, its partial files) stays however many came after it.
-const write = (list) => settings.save({ history: list.filter((h, i) => i < LIMIT || h.status !== 'done') });
+// What was saved before those, only as much as a list needs to mark a video "Downloaded" (downloaded()).
+const OLDER = 1000;
+const older = () => (Array.isArray(settings.get().older) ? settings.get().older : []);
+const known = () => [...all(), ...older()];
+// The newest 500; an unfinished download (Resume, its partial files) stays however many came after it.
+function write(list) {
+  const cut = list.filter((h, i) => i >= LIMIT && h.status === 'done' && h.videoId && h.file && !h.opts?.clip);
+  const kept = cut.map(({ videoId, file, uri, format, date, opts }) => ({ status: 'done', videoId, file, uri, format, date, opts: { version: opts?.version, quality: opts?.quality } }));
+  settings.save({
+    history: list.filter((h, i) => i < LIMIT || h.status !== 'done'),
+    ...(kept.length && { older: [...kept, ...older().filter((o) => !kept.some((k) => k.file === o.file))].slice(0, OLDER) }),
+  });
+}
 
 // Old entries get an id and 'done'; downloads that were running when the app closed become 'interrupted'.
 function migrate() {
@@ -67,15 +78,21 @@ const undoRemove = () => {
   removed = null;
 };
 // Clear keeps what it removed (in memory) so "Undo" can put it back. Unfinished downloads (running, paused,
-// interrupted) stay, with their partial files and Resume. ids: only those finished entries (the selected rows).
+// interrupted) stay, with their partial files and Resume. ids: only those finished entries (the selected rows);
+// without them everything goes, also failed downloads (not shown, so not put back) and what is remembered of older ones.
 let cleared = [];
+let clearedOlder = [];
 const clear = (ids) => {
   const gone = (h) => h.status === 'done' && (!ids || ids.includes(h.id));
   cleared = all().filter(gone);
-  write(all().filter((h) => !gone(h)));
+  clearedOlder = ids ? [] : older();
+  write(all().filter((h) => !gone(h) && (ids || h.status !== 'failed')));
+  if (!ids) settings.save({ older: [] });
 };
-// Put back in date order: appended at the end, they could fall past the newest 50 and be cut.
+// Put back in date order: appended at the end, they could fall past the newest 500 and be cut.
 const undoClear = () => {
+  if (clearedOlder.length) settings.save({ older: [...older(), ...clearedOlder].slice(0, OLDER) });
+  clearedOlder = [];
   write([...all(), ...cleared].sort((a, b) => (b.date || 0) - (a.date || 0)));
   cleared = [];
 };
@@ -84,14 +101,44 @@ const undoable = () => [...(removed ? [removed.entry] : []), ...cleared];
 const hasFile = (file) => all().some((h) => h.file === file);
 
 // Earlier downloads of these videos in this format whose file still exists: [{ videoId, name, date }]. pick (an MP4's
-// quality or TikTok version): only those saved in it count (entries without a saved quality always do).
+// quality or TikTok version): only those saved in it count (entries without a saved quality always do). A clip is not
+// the video.
 function downloaded(videoIds, format, pick) {
   const wanted = new Set(videoIds);
-  const same = (h) => !pick || [undefined, '', pick].includes(h.opts?.version || h.opts?.quality);
-  return all()
+  const same = (h) => !h.opts?.clip && (!pick || [undefined, '', pick].includes(h.opts?.version || h.opts?.quality));
+  return known()
     .filter((h) => h.status === 'done' && wanted.has(h.videoId) && (h.format || 'mp4') === format && same(h) && fs.existsSync(h.file))
     // A locked history does not reveal file names or dates.
     .map((h) => (lock.isLocked() ? { videoId: h.videoId } : { videoId: h.videoId, name: path.basename(h.file), date: h.date }));
 }
 
-module.exports = { migrate, all, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, undoable, hasFile, downloaded };
+// Adds imported downloads (backup.js), in date order, but those whose file is in the list already; older: more of what a
+// list marks as "Downloaded". Returns [[its id in the file, its id here]] of the added ones.
+function merge(entries, more) {
+  const ids = new Set(all().map((h) => h.id));
+  const files = new Set(all().map((h) => h.file));
+  const fresh = [];
+  const added = [];
+  for (const h of entries) {
+    if (files.has(h.file)) continue;
+    const id = h.id && !ids.has(h.id) ? h.id : crypto.randomUUID();
+    files.add(h.file);
+    ids.add(id);
+    fresh.push({ ...h, id });
+    added.push([h.id, id]);
+  }
+  if (more.length) settings.save({ older: [...older(), ...more.filter((h) => !older().some((o) => o.file === h.file))].slice(0, OLDER) });
+  write([...all(), ...fresh].sort((a, b) => (b.date || 0) - (a.date || 0)));
+  return added.filter(([, id]) => find(id));
+}
+
+// The newest whole copy of a video, post or sound in the list whose file is still there, for the preview: { file, date,
+// format, quality }; null when there is none or the history is locked.
+function savedCopy(videoId) {
+  if (!videoId || lock.isLocked()) return null;
+  const copies = all().filter((h) => h.status === 'done' && h.videoId === videoId && h.file && !h.opts?.clip && !h.opts?.channelImage);
+  const h = copies.sort((a, b) => (b.date || 0) - (a.date || 0)).find((x) => fs.existsSync(x.file));
+  return h ? { file: h.file, date: h.date, format: h.format || 'mp4', quality: h.quality || '' } : null;
+}
+
+module.exports = { merge, savedCopy, migrate, all, known, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, undoable, hasFile, downloaded };

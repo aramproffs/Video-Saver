@@ -55,7 +55,8 @@ async function page(url, cursor, listed = 0) {
 }
 
 async function readMix(url) {
-  const [detail, first] = await Promise.all([call('detail', { mixId: mixId(url) }).catch(() => null), page(url, 0)]);
+  let [detail, first] = await Promise.all([call('detail', { mixId: mixId(url) }).catch(() => null), page(url, 0)]);
+  for (let i = 0; i < 5 && !first.entries.length && first.hasMore; i++) first = await moreMix(url, 0); // only private videos so far
   const m = detail?.mixInfo || {};
   if (!first.entries.length) throw new Error('This playlist is empty or private.');
   return { kind: 'playlist', platform: 'tiktok', url, title: m.name || 'TikTok playlist', channel: m.creator?.nickname || '', thumbnail: m.cover || first.entries[0].thumbnail, entries: first.entries, total: m.videoCount || null, hasMore: first.hasMore, isChannel: false };

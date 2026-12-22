@@ -2,9 +2,10 @@ const fs = require('fs');
 const path = require('path');
 
 // Subtitle languages a video offers: its own subtitles, plus auto-generated captions in the spoken
-// language (YouTube marks those "-orig"; the rest are machine translations and are left out).
+// language (YouTube marks those "-orig"; the rest are machine translations and are left out). Chats and
+// on-screen comments, which some sites list with them, are no subtitles.
 function listSubtitles(raw) {
-  const usable = ([code]) => code && code !== 'live_chat';
+  const usable = ([code, tracks]) => code && !/^(live_chat|rechat|danmaku|comments)$/.test(code) && !(tracks?.length && tracks.every((t) => /^(json|xml)$/.test(t?.ext)));
   const manual = Object.entries(raw.subtitles || {}).filter(usable);
   const autoAll = Object.entries(raw.automatic_captions || {}).filter(usable);
   const orig = autoAll.filter(([code]) => code.endsWith('-orig'));
@@ -15,6 +16,17 @@ function listSubtitles(raw) {
     ...manual.map(([code, t]) => ({ code, auto: false, label: label(code, t) })),
     ...auto.map(([code, t]) => ({ code, auto: true, label: `${label(code, t)} (auto)` })),
   ];
+}
+
+// A list's subtitles are asked for by language ("en"), but a video may have its own only as a regional or named one
+// ("en-US", "en-nP7-2PuUl7o"): that one then, instead of auto captions. have: what listSubtitles found for the video.
+const CHINESE = { 'zh-Hans': /^zh(-Hans|-CN|-SG)?(-|$)/ };
+function ownSubtitles(subs, have = []) {
+  if (subs?.auto !== 'both') return subs;
+  const own = have.filter((s) => !s.auto);
+  const re = CHINESE[subs.code] || new RegExp(`^${subs.code}(-|$)`);
+  const found = own.find((s) => s.code === subs.code) || own.find((s) => re.test(s.code));
+  return found ? { ...subs, code: found.code, auto: false } : subs;
 }
 
 // subs: { code, auto: true | false | 'both', mode: 'srt' | 'embed' }. 'both' (playlists) takes the
@@ -40,4 +52,4 @@ function removeEmbeddedLeftovers(file, code) {
   } catch {}
 }
 
-module.exports = { listSubtitles, subtitleArgs, removeEmbeddedLeftovers };
+module.exports = { listSubtitles, ownSubtitles, subtitleArgs, removeEmbeddedLeftovers };

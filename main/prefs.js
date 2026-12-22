@@ -10,8 +10,12 @@ const settings = require('./settings');
 // multiLinks: up to 10 link bars, saved together with the same options.
 // wideLayout (desktop): Recent downloads next to the form in a wide window.
 // hideLock: no PIN prompt in Recent downloads while the history is locked (it looks empty; unlock in Settings).
-// musicReset: Remove music's model reloaded every 5 seconds of sound (less memory, slower; music-worker.js).
-const DEFAULTS = { notifications: true, sound: true, minimizeToTray: false, saveHistory: true, hideLock: false, wideLayout: true, doneSound: 'default', errorSound: 'default', soundVolume: 70, doneCustom: '', errorCustom: '', engineChannel: 'stable', slideSeconds: 3, imageFormat: 'jpg', format: 'mp4', youtubeQuality: '1080', tiktokQuality: 'hd', otherQuality: '1080', slidesQuality: 'hd', tiktokSlidesQuality: 'hd', tiktokListQuality: 'hd', fileQuality: 'original', thumbQuality: 'normal', filesButton: false, multiLinks: false, musicReset: true };
+// nameStyle: what a file is named after when no name is typed: 'title', 'channel' ("Channel - Title") or 'date' ("2026-12-14 - Title", the day it was posted).
+// textSize (desktop): the window's zoom in percent (Settings > Text size).
+// listProgress: a list's download shows how far all of it is, not each video by itself.
+// mp3Details: MP3s get the artist and a cover picture besides their title (downloader/mp3-tags.js).
+// musicReset: Remove music's model reloaded every 5 seconds of sound (less memory, slower; music-worker.js); off unless picked.
+const DEFAULTS = { notifications: true, sound: true, minimizeToTray: false, saveHistory: true, hideLock: false, wideLayout: true, doneSound: 'default', errorSound: 'default', soundVolume: 70, doneCustom: '', errorCustom: '', engineChannel: 'stable', slideSeconds: 3, imageFormat: 'jpg', format: 'mp4', youtubeQuality: '1080', tiktokQuality: 'hd', otherQuality: '1080', slidesQuality: 'hd', tiktokSlidesQuality: 'hd', tiktokListQuality: 'hd', fileQuality: 'original', thumbQuality: 'normal', filesButton: false, multiLinks: false, musicReset: false, nameStyle: 'title', textSize: 100, listProgress: true, mp3Details: true };
 
 const bool = (v) => typeof v === 'boolean';
 const choice = (v) => typeof v === 'string' && /^(default|none|custom|system|file:[^/\\]{1,120})$/.test(v);
@@ -27,7 +31,9 @@ const tiktokSlidesQuality = (v) => tiktokQuality(v) || v === 'sharpen';
 const tiktokListQuality = (v) => tiktokQuality(v) || v === 'sharpen' || v === 'sharpen20';
 const fileQuality = (v) => v === 'original' || v === 'sharpen' || v === 'sharpen20';
 const thumbQuality = (v) => v === 'normal' || v === 'sharpen';
-const VALID = { notifications: bool, sound: bool, minimizeToTray: bool, saveHistory: bool, hideLock: bool, wideLayout: bool, doneSound: choice, errorSound: choice, soundVolume: volume, doneCustom: custom, errorCustom: custom, engineChannel: channel, slideSeconds: seconds, imageFormat: image, format, youtubeQuality, tiktokQuality, otherQuality: youtubeQuality, slidesQuality: tiktokQuality, tiktokSlidesQuality, tiktokListQuality, fileQuality, thumbQuality, filesButton: bool, multiLinks: bool, musicReset: bool };
+const nameStyle = (v) => ['title', 'channel', 'date'].includes(v);
+const textSize = (v) => [100, 110, 125, 150].includes(v);
+const VALID = { notifications: bool, sound: bool, minimizeToTray: bool, saveHistory: bool, hideLock: bool, wideLayout: bool, doneSound: choice, errorSound: choice, soundVolume: volume, doneCustom: custom, errorCustom: custom, engineChannel: channel, slideSeconds: seconds, imageFormat: image, format, youtubeQuality, tiktokQuality, otherQuality: youtubeQuality, slidesQuality: tiktokQuality, tiktokSlidesQuality, tiktokListQuality, fileQuality, thumbQuality, filesButton: bool, multiLinks: bool, musicReset: bool, nameStyle, textSize, listProgress: bool, mp3Details: bool };
 
 function get() {
   const saved = settings.get();

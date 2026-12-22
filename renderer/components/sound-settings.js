@@ -72,7 +72,7 @@ async function check(file) {
   if (file.size > 5 * 1024 * 1024) return 'The file is larger than 5 MB. Choose a shorter sound.';
   const seconds = await duration(file);
   if (seconds === null) return 'This file cannot be played. Choose another audio file.';
-  if (seconds > 10) return `This sound is ${Math.round(seconds)} seconds long. Choose one of 10 seconds or less.`;
+  if (seconds > 10) return `This sound is ${Math.ceil(seconds * 10) / 10} seconds long. Choose one of 10 seconds or less.`;
   return '';
 }
 

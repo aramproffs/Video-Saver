@@ -1,8 +1,10 @@
 import { $ } from '../lib/dom.js';
+import { dayGroup } from './history-row.js';
 
 const search = $('history-search');
 const format = $('history-format');
 const date = $('history-date');
+const sort = $('history-sort');
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -21,19 +23,36 @@ export function reset() {
   search.value = format.value = date.value = '';
 }
 
-// Matches file name and video title, then format and date.
+// Matches file name, video title and site ("TikTok"), then format and date.
 export function filter(items) {
   const q = search.value.trim().toLowerCase();
   const from = since();
   return items.filter(
     (h) =>
-      (!q || `${h.name} ${h.title || ''}`.toLowerCase().includes(q)) &&
-      (!format.value || (h.format || h.opts?.format || 'mp4') === format.value) &&
+      (!q || `${h.name} ${h.title || ''} ${h.platform || ''}`.toLowerCase().includes(q)) &&
+      (!format.value || (format.value === 'missing' ? h.missing : (h.format || h.opts?.format || 'mp4') === format.value)) &&
       (!from || (h.date || 0) >= from)
   );
 }
 
+// The order: newest first (as the list comes, under day headings), largest first (under size headings) or by name.
+export const byDay = () => sort.value === 'newest';
+export function arrange(items) {
+  if (byDay()) return items;
+  const done = items.filter((h) => h.status === 'done');
+  done.sort(sort.value === 'largest' ? (a, b) => (b.size || 0) - (a.size || 0) : (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  return [...items.filter((h) => h.status !== 'done'), ...done];
+}
+const MB = 1024 * 1024;
+export function groupOf(item) {
+  if (byDay()) return dayGroup(item);
+  if (item.status !== 'done') return 'Not finished';
+  if (sort.value === 'name') return '';
+  return item.missing ? 'Missing files' : item.size >= 1024 * MB ? 'Over 1 GB' : item.size >= 100 * MB ? '100 MB to 1 GB' : 'Under 100 MB';
+}
+
 export function init(onChange) {
+  sort.addEventListener('change', onChange);
   search.addEventListener('input', onChange);
   format.addEventListener('change', onChange);
   date.addEventListener('change', onChange);

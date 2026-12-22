@@ -19,7 +19,7 @@ function track(p) {
   if (p.paused) return bar(1, 'paused');
   if (!p.stage) return; // status-only playlist events
   if (p.percent == null || BUSY.test(p.stage)) return bar(2, 'indeterminate');
-  const value = p.batch ? (p.batch.index + p.percent) / p.batch.total : p.percent;
+  const value = p.batch?.percent ?? p.percent;
   bar(value, 'normal');
 }
 

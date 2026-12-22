@@ -1,7 +1,7 @@
 import { $, helpTip } from '../lib/dom.js';
 
 // Settings > Music remover > Memory use: whether Remove music's model is reloaded every 5 seconds of sound
-// (about 1.4 GB of RAM, slower; the default) or stays loaded (about 2.6 GB, faster), as a segmented control
+// (about 1.4 GB of RAM, slower) or stays loaded (about 2.6 GB, faster; the default), as a segmented control
 // saved on change (`musicReset`); a failed save goes back and says why.
 const group = $('music-reset');
 const hint = $('music-reset-hint');

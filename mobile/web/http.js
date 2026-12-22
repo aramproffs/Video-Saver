@@ -52,11 +52,19 @@ export async function json(url, headers) {
   }
 }
 
-export async function save(url, file, headers) {
+let saves = 0;
+// signal: stops it midway (a cancel).
+export async function save(url, file, headers, signal) {
+  const id = `save-${++saves}`;
+  const stop = () => VideoFiles.cancelDownload({ id });
   try {
-    await VideoFiles.download({ url, path: file, headers: headersFor(url, headers) });
+    if (signal?.aborted) throw new Error('canceled');
+    signal?.addEventListener('abort', stop);
+    await VideoFiles.download({ id, url, path: file, headers: headersFor(url, headers) });
   } catch (e) {
     if (/ENOSPC|no space left/i.test(e.message)) throw new Error('Not enough disk space in the save folder.');
     throw new Error(/HTTP \d+/.test(e.message) ? `Download failed: ${e.message}` : NETWORK);
+  } finally {
+    signal?.removeEventListener('abort', stop);
   }
 }

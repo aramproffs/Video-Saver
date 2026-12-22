@@ -10,6 +10,7 @@ const actions = $('cookie-actions');
 const confirm = $('cookie-confirm');
 const buttons = [$('cookie-import'), fileButton, $('cookie-replace'), $('cookie-clear')];
 let replacing = false;
+let onSaved = null; // "Add cookies" at an error: what runs once cookies are saved (add-cookies.js)
 
 // The "?" by Import from file: on a phone it says the file comes from a computer; on a computer, how to make it there.
 if (document.documentElement.dataset.platform !== 'android') {
@@ -51,9 +52,22 @@ async function act(button, working, call) {
   if (r?.ok === false) msg.textContent = r.error;
   else replacing = false;
   await showState();
+  if (r?.ok === false || button === $('cookie-clear')) return;
+  const run = onSaved;
+  onSaved = null;
+  run?.();
 }
 
 const firstImport = () => (browser.offsetParent ? browser : fileButton);
+
+// Shows this section's import controls (also when older cookies are saved) and focuses the first one.
+export async function focusImport(saved) {
+  onSaved = saved;
+  replacing = true;
+  await showState();
+  $('cookie-title').scrollIntoView({ block: 'start' });
+  firstImport().focus({ preventScroll: true });
+}
 
 // Settings > Sign-in cookies: import from a browser (desktop) or a cookies.txt file; replace or clear them.
 export function init() {
@@ -88,7 +102,9 @@ export function init() {
   });
   // Closing Settings drops an unfinished Replace or Clear and an old error.
   $('settings').addEventListener('toggle', (e) => {
-    if (e.newState !== 'closed' || buttons.some((b) => b.classList.contains('is-loading'))) return;
+    if (e.newState !== 'closed') return;
+    onSaved = null;
+    if (buttons.some((b) => b.classList.contains('is-loading'))) return;
     replacing = false;
     confirm.hidden = true;
     msg.textContent = '';

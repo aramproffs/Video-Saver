@@ -25,7 +25,9 @@ export async function init(isBusy) {
   now.addEventListener('click', () => {
     updating = true;
     $('update-title').textContent = 'Downloading update';
-    later.hidden = now.hidden = $('update-notes').hidden = true;
+    now.hidden = $('update-notes').hidden = true;
+    later.textContent = 'Close'; // the download goes on; Settings > About then offers the restart
+    later.focus();
     progress();
   });
   // A closing dialog or Settings panel (a popover) may be what held the pop-up back.
@@ -33,7 +35,7 @@ export async function init(isBusy) {
   document.addEventListener('toggle', check, true);
   window.api.onUpdateState((s) => {
     state = s;
-    if (updating && dialog.open) progress(); // closed while downloading (Esc): no restart
+    if (updating && dialog.open) progress(); // closed while downloading: no restart
     else check();
   });
   state = await window.api.updateState();
@@ -65,8 +67,6 @@ function progress() {
     // The download failed; main/updater.js tries again at its next check.
     updating = false;
     $('update-message').textContent = 'The update could not be downloaded. Try again later.';
-    later.textContent = 'Close';
-    later.hidden = false;
     return later.focus();
   }
   $('update-message').textContent = state.percent ? `${state.percent}%` : 'Downloading';

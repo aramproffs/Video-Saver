@@ -4,8 +4,8 @@
 // into the size of what is saved (a clip, another speed, Remove sound).
 const { capOf, SHARPEN_MAX } = require('./qualities');
 const { tiktokPicks, kbps } = require('./formats');
-const isVideo = (f) => f.vcodec && f.vcodec !== 'none';
-const hasAudio = (f) => f.acodec && f.acodec !== 'none';
+const isVideo = (f) => f.vcodec !== 'none'; // a codec that is not given is one: some sites give none
+const hasAudio = (f) => f.acodec !== 'none';
 const h264 = (f) => /^(avc1|h264)/i.test(f.vcodec || '');
 const bytesOf = (f, seconds) => f.filesize || f.filesize_approx || kbps(f) * 125 * seconds;
 // The separate sound merged with a video-only format: AAC first, then the higher bitrate.
@@ -58,7 +58,7 @@ function estimateSizes(raw, key, qualities, vertical) {
   // Direct https files are preferred over streamed (m3u8) copies, whose size is only a rough guess.
   const aac = (f) => /^mp4a|aac/i.test(f.acodec || '');
   const direct = (f) => /^https?$/.test(f.protocol || 'https');
-  const best = (cap) =>
+  const within = (cap) =>
     formats
       .filter((f) => isVideo(f) && (!cap || (f[dim] || 0) <= cap))
       .sort(
@@ -70,6 +70,8 @@ function estimateSizes(raw, key, qualities, vertical) {
           direct(b) - direct(a) ||
           bytesOf(b, seconds) - bytesOf(a, seconds)
       )[0];
+  // Nothing that small: the smallest there is, as the selector takes (formats.js capped).
+  const best = (cap) => within(cap) || formats.filter((f) => isVideo(f) && f[dim] > 0).sort((a, b) => a[dim] - b[dim])[0];
   const tiktok = key === 'tiktok' ? tiktokPicks(formats) : null;
 
   // MP3 is encoded at 192 kbps: 24,000 bytes per second.

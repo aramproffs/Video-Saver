@@ -1,6 +1,7 @@
 // Android version of downloader/music-model.js: Remove music's model step through the VideoEngine plugin
 // (MusicRemover.kt), which reports "P|<0..1>" lines and deletes its output when it fails or is canceled.
 import { VideoEngine } from './engine.js';
+import { stepError } from '../../downloader/errors.js';
 
 let seq = 0;
 
@@ -17,7 +18,7 @@ export function separate(input, output, { reset, onProgress, error }) {
       if (cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true }); // meanwhile: nothing to stop yet
       const r = await VideoEngine.removeMusic({ id, input, output, reset });
       if (cancelled || r.cancelled) throw Object.assign(new Error('Download canceled.'), { cancelled: true });
-      if (r.code !== 0) throw new Error(error);
+      if (r.code !== 0) throw new Error(stepError(r.err, error));
     } finally {
       sub.remove();
     }

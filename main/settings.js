@@ -54,4 +54,4 @@ function flush() {
 
 app.on('will-quit', () => timer && flush());
 
-module.exports = { get, save, unreadable: () => (get(), broken) };
+module.exports = { get, save, flush, unreadable: () => (get(), broken) };

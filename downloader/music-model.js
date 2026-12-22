@@ -3,6 +3,7 @@
 const { app } = require('electron');
 const { fork } = require('child_process');
 const path = require('path');
+const { stepError } = require('./errors');
 
 const MODEL = path.join(app.isPackaged ? process.resourcesPath : path.join(__dirname, '..'), 'models', 'UVR-MDX-NET-Voc_FT.onnx');
 
@@ -14,15 +15,16 @@ function separate(input, output, { reset, onProgress, error }) {
     env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   });
   let cancelled = false;
+  let err = '';
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => {
     const p = d.match(/P\|([\d.e-]+)\s*$/);
     if (p) onProgress(Number(p[1]));
   });
-  child.stderr.resume();
+  child.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
   const promise = new Promise((resolve, reject) => {
     child.on('error', reject);
-    child.on('exit', (code) => (code === 0 && !cancelled ? resolve() : reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : new Error(error))));
+    child.on('exit', (code) => (code === 0 && !cancelled ? resolve() : reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : new Error(stepError(err, error)))));
   });
   const cancel = () => {
     cancelled = true;

@@ -63,6 +63,9 @@
   border-radius: 2px;
 }
 
+/* The queue's grips and the clip bar's ends are wide enough for a finger. */
+[data-platform="android"] .grip { width: 40px; margin-left: -12px; }
+[data-platform="android"] .clip-bar { --end: 24px; }
 [data-platform="android"] .dialog-actions { flex-wrap: wrap; }
 /* An error's button ("Update engine and retry") goes under its message when both do not fit on one line. */
 [data-platform="android"] .field-msg { flex-wrap: wrap; }
@@ -73,7 +76,14 @@
 @media (max-width: 600px) {
   :root { --panel-pad: var(--space-2); }
   .url-row > .btn, .folder-row .btn { flex: none; }
-  .history-tools { grid-template-columns: 1fr 1fr; }
+  .history-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .history-tools select { width: 100%; padding: 0 var(--space-half) 0 var(--space-1); font-size: var(--text-md); }
+  /* "New (7)" too: the row still fits. */
+  .playlist-actions:has(#playlist-new:not([hidden])) { flex: 1 1 100%; flex-wrap: nowrap; }
+  .playlist-actions:has(#playlist-new:not([hidden])) .range-input { width: 6em; padding-inline: var(--space-1); }
+  .playlist-actions:has(#playlist-new:not([hidden])) .btn { padding-inline: var(--space-1); }
+  .playlist-actions:has(#playlist-new:not([hidden])) #playlist-all { margin-left: auto; }
+  .mp3-details { grid-template-columns: minmax(0, 1fr); }
   .history-tools .input[type="search"] { grid-column: 1 / -1; }
   /* No hover tooltip on a phone: long titles get a second line instead. */
   .playlist-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }

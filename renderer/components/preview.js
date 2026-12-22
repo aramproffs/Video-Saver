@@ -1,5 +1,6 @@
-import { $, reveal } from '../lib/dom.js';
+import { $, h, icons, reveal } from '../lib/dom.js';
 import { formatDuration } from '../lib/time.js';
+import { openFile } from '../lib/open-file.js';
 
 const root = $('preview');
 const thumb = $('thumb');
@@ -9,6 +10,17 @@ const duration = $('preview-duration');
 
 thumb.addEventListener('error', () => (thumb.hidden = true));
 
+// A link that takes longer than this gets a line that says it is still being read, with Cancel.
+const SLOW = 8000;
+const reading = $('reading');
+let slow;
+function setReading(on) {
+  clearTimeout(slow);
+  reading.hidden = true;
+  if (on) slow = setTimeout(() => reveal(reading), SLOW);
+}
+export const init = ({ onCancel }) => $('reading-cancel').addEventListener('click', onCancel);
+
 export function showSkeleton() {
   root.classList.add('is-loading');
   root.classList.remove('is-account');
@@ -17,6 +29,8 @@ export function showSkeleton() {
   channel.textContent = '';
   duration.textContent = '';
   thumb.removeAttribute('src');
+  setSaved(null);
+  setReading(true);
   reveal(root);
 }
 
@@ -44,8 +58,31 @@ export function lengthOf(info) {
   return info.duration ? formatDuration(info.duration) : '';
 }
 
+// "Saved today at 11:42 AM in 1080p" under a video, post or sound that is in the history already, with Show in folder and
+// Open. copy: { file, date, format, quality } (history-store.js: savedCopy) or null.
+function savedText({ date, format, quality }) {
+  const d = new Date(date);
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 864e5);
+  const year = d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' };
+  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const when = !date ? '' : days < 1 ? ` today at ${time}` : days === 1 ? ` yesterday at ${time}` : ` on ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...year })}`;
+  const how = format === 'mp3' ? 'as MP3' : format === 'image' ? 'as a picture' : format === 'slideshow' ? `as ${quality}` : !quality || /^(Sharpened )?(slideshow|story|photo|post)$/i.test(quality) ? 'as a video' : `in ${quality}`;
+  return `Saved${when} ${how}`;
+}
+const saved = $('preview-saved');
+const savedActions = $('preview-actions');
+export function setSaved(copy) {
+  saved.hidden = savedActions.hidden = !copy;
+  if (!copy) return;
+  saved.innerHTML = icons.check;
+  saved.append(h('span', { textContent: savedText(copy) }));
+  const button = (icon, label, onclick) => h('button', { className: `btn btn-ghost btn-icon is-${icon}`, type: 'button', innerHTML: icons[icon], ariaLabel: `${label} (saved before)`, title: label, onclick });
+  savedActions.replaceChildren(button('folder', 'Show in folder', () => window.api.showFile(copy.file)), button('open', 'Open', () => openFile(copy.file)));
+}
+
 // Channels and profiles show their round profile picture (`avatar`) instead of a video thumbnail.
 export function show(info) {
+  setReading(false);
   root.classList.remove('is-loading');
   root.removeAttribute('aria-busy');
   const src = info.avatar || info.thumbnail;
@@ -59,5 +96,7 @@ export function show(info) {
 }
 
 export function hide() {
+  setReading(false);
+  setSaved(null);
   root.hidden = true;
 }

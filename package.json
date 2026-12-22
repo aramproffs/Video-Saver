@@ -8,8 +8,8 @@
   "scripts": {
     "start": "electron .",
     "postinstall": "node scripts/fetch-yt-dlp.js && node scripts/fetch-music-model.js",
-    "dist": "electron-builder",
-    "release:desktop": "electron-builder --publish always",
+    "dist": "node scripts/fetch-yt-dlp.js --force && electron-builder",
+    "release:desktop": "node scripts/fetch-yt-dlp.js --force && electron-builder --publish always",
     "android:sync": "node scripts/fetch-yt-dlp.js android && node scripts/build-www.js && cap sync android",
     "android:debug": "npm run android:sync && node scripts/android-build.js debug",
     "android:release": "node scripts/fetch-yt-dlp.js android --force && npm run android:sync && node scripts/android-build.js release"
@@ -88,7 +88,10 @@
       "target": "dmg",
       "category": "public.app-category.utilities",
       "identity": "-",
-      "hardenedRuntime": false
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "Media Saver shuts down this Mac after your downloads when you choose that."
+      }
     },
     "dmg": {
       "artifactName": "Media-Saver-${version}-${arch}.${ext}"

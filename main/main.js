@@ -28,9 +28,8 @@ const store = require('./history-store');
 const thumbs = require('./thumbs');
 // A download that failed last time cannot be resumed (migrate drops it): its partial files go too, unless an
 // unfinished download uses the same name.
-const { cleanup } = require('../downloader');
-const unfinished = new Set(store.all().filter((h) => ['downloading', 'paused', 'interrupted'].includes(h.status)).map((h) => h.marker));
-for (const h of store.all()) if (h.status === 'failed' && h.marker && h.dir && !unfinished.has(h.marker)) cleanup(h.dir, h.marker);
+const { dropFiles } = require('./jobs');
+for (const h of store.all()) if (h?.status === 'failed') dropFiles(h);
 store.migrate();
 const binaries = require('../downloader/binaries');
 const prefs = require('./prefs');
@@ -39,7 +38,7 @@ const activity = require('./activity');
 app.on('second-instance', () => appWindow.show());
 const tray = require('./tray');
 const windowState = require('./window-state');
-require('./ipc');
+const { openSaveFolder } = require('./ipc');
 
 // Window color before the page paints: each theme's --bg (tokens.css) as hex.
 function windowColor() {
@@ -53,7 +52,7 @@ function windowColor() {
 let started = false;
 function afterFirstScreen() {
   const tasks = [
-    () => tray.create(),
+    () => tray.create(openSaveFolder),
     () => thumbs.prune(store.all()),
     () => require('./updater').start(),
     () => setTimeout(() => binaries.update(prefs.get().engineChannel), 10000), // later still, so it does not compete with the first link fetch
@@ -102,8 +101,8 @@ function createWindow() {
       e.preventDefault();
       return win.hide();
     }
-    // Closing quits: mid-download (or with Up next waiting) it asks first, like the tray's Quit.
-    if (appWindow.quitting() || (!activity.count() && !activity.waiting())) return;
+    // Closing quits: mid-download it asks first, like the tray's Quit.
+    if (appWindow.quitting() || !activity.count()) return;
     e.preventDefault();
     tray.quit();
   });
@@ -120,16 +119,17 @@ if (app.isPackaged) app.setAppUserModelId('app.videosaver.desktop');
 app.whenReady().then(() => {
   thumbs.register();
   require('./sound').register();
+  require('./media').register();
   binaries.prepare(); // copy yt-dlp if needed (first run only)
   createWindow();
   // macOS Dock icon: shows the hidden window (once it has first painted).
   app.on('activate', () => (BrowserWindow.getAllWindows().length ? started && appWindow.show() : createWindow()));
 });
 
-// Cmd+Q, the Dock's Quit or a shutdown: the window's close must not turn into a hide. Mid-download (or with Up
-// next waiting) it asks first, as the tray's Quit does (Windows emits none of this on shutdown).
+// Cmd+Q, the Dock's Quit or a shutdown: the window's close must not turn into a hide. Mid-download it asks
+// first, as the tray's Quit does (Windows emits none of this on shutdown).
 app.on('before-quit', (e) => {
-  if (appWindow.quitting() || (!activity.count() && !activity.waiting())) return appWindow.allowQuit();
+  if (appWindow.quitting() || !activity.count()) return appWindow.allowQuit();
   e.preventDefault();
   tray.quit();
 });

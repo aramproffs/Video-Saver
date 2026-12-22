@@ -27,12 +27,15 @@ import java.net.URL
 class VideoUpdatePlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var apkUrl: String? = null
+    @Volatile private var stopped = false
+    private val apk get() = File(context.cacheDir, "update.apk")
 
     /** Resolves { available, version, current, notes } (notes: the release's text, Markdown). */
     @PluginMethod
     fun check(call: PluginCall) {
         scope.launch {
             try {
+                apk.delete() // the last update's: the app starts again after it
                 val conn = open(LATEST)
                 conn.setRequestProperty("Accept", "application/vnd.github+json")
                 val release = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
@@ -53,9 +56,10 @@ class VideoUpdatePlugin : Plugin() {
     @PluginMethod
     fun install(call: PluginCall) {
         val url = apkUrl ?: return call.reject("No update found.")
+        stopped = false
         scope.launch {
             try {
-                val file = File(context.cacheDir, "update.apk")
+                val file = apk
                 val conn = open(url) // GitHub redirects to its file host (https)
                 val total = conn.contentLengthLong
                 conn.inputStream.use { input ->
@@ -66,6 +70,7 @@ class VideoUpdatePlugin : Plugin() {
                         while (true) {
                             val n = input.read(buf)
                             if (n < 0) break
+                            if (stopped) throw Exception("Canceled.")
                             out.write(buf, 0, n)
                             done += n
                             val percent = if (total > 0) (done * 100 / total).toInt() else -1
@@ -73,6 +78,7 @@ class VideoUpdatePlugin : Plugin() {
                         }
                     }
                 }
+                if (stopped) throw Exception("Canceled.")
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                 context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -81,6 +87,13 @@ class VideoUpdatePlugin : Plugin() {
                 call.reject(e.message ?: "Could not download the update.")
             }
         }
+    }
+
+    /** Stops install()'s download: the installer does not open. */
+    @PluginMethod
+    fun cancel(call: PluginCall) {
+        stopped = true
+        call.resolve()
     }
 
     // Timeouts: a stalled connection fails instead of leaving the progress standing still for good.

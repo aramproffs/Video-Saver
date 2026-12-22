@@ -26,6 +26,8 @@ function sync() {
     ? 'Subtitles are not available for MP3.'
     : retimed
       ? 'Subtitles are off when the playback speed is changed.'
+      : clipped === 'chapters'
+        ? 'Subtitles are off when each chapter is its own file.'
       : clipped
         ? 'Subtitles are off for a clip that starts after 0:00: their times would not match it.'
         : tracks.length
@@ -69,7 +71,7 @@ export function setSpeed(speed) {
 }
 
 // A clip gets the whole video's subtitles with their own times (they are not cut with it), which only fit a
-// clip that starts at 0:00.
+// clip that starts at 0:00; nor are they cut into chapters ('chapters').
 export function setClip(late) {
   clipped = late;
   sync();

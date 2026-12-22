@@ -4,16 +4,19 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const bin = require('./binaries');
 const { speedProgress } = require('./speed-args');
+const { stepError } = require('./errors');
 
+// error: the message of a failure (a full disk has its own).
 function runFfmpeg(args, { tmp, file, seconds, onProgress = () => {}, error }) {
   const child = spawn(bin.ffmpeg, ['-y', '-hide_banner', '-nostats', '-progress', 'pipe:1', ...args, tmp], { windowsHide: true });
   let cancelled = false;
+  let err = '';
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (d) => {
     const p = speedProgress(d, seconds, 1);
     if (p != null) onProgress(p);
   });
-  child.stderr.resume();
+  child.stderr.on('data', (d) => (err = (err + d).slice(-4000)));
   const promise = new Promise((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code) => {
@@ -26,7 +29,7 @@ function runFfmpeg(args, { tmp, file, seconds, onProgress = () => {}, error }) {
       try {
         fs.rmSync(tmp, { force: true });
       } catch {} // locked or read-only: it stays, but the download still ends instead of hanging
-      reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : new Error(error));
+      reject(cancelled ? Object.assign(new Error('Download canceled.'), { cancelled: true }) : new Error(stepError(err, error)));
     });
   });
   const cancel = () => {

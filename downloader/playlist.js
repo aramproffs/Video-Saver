@@ -5,8 +5,10 @@ const { tiktokTitle } = require('./title');
 const { withArtwork } = require('./soundcloud');
 
 const PAGE = 100;
-// A channel: its bare link, or its Home (featured) or Videos tab (the link copied while on that tab).
-const CHANNEL = /^(https?:\/\/(?:www\.|m\.)?youtube\.com\/(?:@[^/?#]+|channel\/[^/?#]+|c\/[^/?#]+|user\/[^/?#]+))(?:\/(?:featured|videos))?\/?(\?.*)?$/i;
+// A channel: its bare link (also the old youtube.com/Name, and YouTube Music's), or its Home (featured) or Videos tab
+// (the link copied while on that tab).
+const PAGES = 'watch|playlist|shorts|live|embed|clip|v|e|w|results|search|feed|feeds|hashtag|browse|channel|c|user|movies|gaming|premium|music|kids|trending|explore|shared|source|post|redirect|attribution_link|watch_popup|oembed|account|about|upload|signin|logout|t|s';
+const CHANNEL = new RegExp(`^https?://(?:www\\.|m\\.|music\\.)?youtube\\.com/(@[^/?#]+|channel/[^/?#]+|c/[^/?#]+|user/[^/?#]+|(?!(?:${PAGES})(?:[/?#]|$))[^/?#@.]+)(?:/(?:featured|videos))?/?(\\?.*)?$`, 'i');
 const MUSIC = /^(soundcloud|audiomack|bandcamp|mixcloud)/i; // lists of these sites hold audio only (saved as MP3)
 const SOUNDCLOUD = /^soundcloud/i; // lists whose tracks come without names or artwork (soundcloud.js)
 
@@ -21,8 +23,24 @@ function slugOf(url) {
   }
 }
 
-// A channel lists its tabs (Videos, Shorts, Live), or its Home shelves; point it at the Videos tab instead.
-const normalize = (url) => url.replace(CHANNEL, '$1/videos$2');
+// A channel lists its tabs (Videos, Shorts, Live), or its Home shelves; point it at the Videos tab instead, or at the
+// next one when it has no videos (nextTab: a channel with only Shorts or live streams).
+const TABS = ['videos', 'shorts', 'streams'];
+const tabs = new Map(); // channel link -> the tab it is listed from, when that is not Videos
+const normalize = (url) => url.replace(CHANNEL, (_all, channel, query = '') => `https://www.youtube.com/${channel}/${tabs.get(url) || TABS[0]}${query}`);
+const NO_TAB = 'This channel does not have that tab. Paste the channel link itself, or a link to one of its playlists.'; // errors.js
+
+// The tab of the link was not there: whether another one can be tried.
+function nextTab(url, error) {
+  if (error.message !== NO_TAB || !CHANNEL.test(url)) return false;
+  const tab = TABS[TABS.indexOf(tabs.get(url) || TABS[0]) + 1];
+  if (tab) tabs.set(url, tab);
+  else {
+    tabs.delete(url);
+    error.message = 'This channel has no videos.';
+  }
+  return !!tab;
+}
 
 // One page of a playlist or channel, without opening each video (fast).
 const pageArgs = (url, offset) => ['-J', '--flat-playlist', '--playlist-items', `${offset + 1}:${offset + PAGE}`, '--', normalize(url)];
@@ -33,13 +51,15 @@ function thumbOf(e) {
 }
 
 // Nested playlists (a channel's "Playlists" tab) are left out: only videos can be downloaded.
+const nested = (e) => /tab$/i.test(e.ie_key || '') || e._type === 'playlist';
+
 // TikTok titles lose their trailing hashtags (title.js). A post with several videos (Instagram, X,
 // Facebook) lists the videos themselves, whose own links are the post's or the files': each becomes
 // the post's link plus "#item-<n>" (index.js reads and downloads that item of the post).
 function entriesOf(raw, tiktok, url, offset = 0) {
   return (raw.entries || [])
     .map((e, i) => [e, i]) // its place in the post, also after an item that is left out
-    .filter(([e]) => e && !/tab$/i.test(e.ie_key || ''))
+    .filter(([e]) => e && !nested(e))
     .map(([e, i]) => ({
       id: e.id,
       url: /^url/.test(e._type || '') ? e.url || e.webpage_url : `${url}#item-${e.playlist_index || offset + i + 1}`,
@@ -74,6 +94,7 @@ async function playlistInfo(raw, platform, url) {
   const entries = entriesOf(raw, platform === 'tiktok', url);
   const total = raw.playlist_count || null;
   if (!entries.length && platform === 'tiktok') throw new Error('TikTok listed no videos here. The account may be private or empty, or TikTok is limiting requests. Try again in a minute.');
+  if (!entries.length && raw.entries?.some((e) => e && nested(e))) throw new Error('This page lists playlists, not videos. Open one of them and paste its link.');
   if (!entries.length) throw new Error('This playlist is empty or private.'); // not an empty list with nothing to pick
   const isChannel = CHANNEL.test(url);
   const account = isChannel || (platform === 'tiktok' && kindOf(url) === 'profile');
@@ -110,4 +131,4 @@ async function fetchMore(url, offset) {
   return { entries, hasMore: full(raw) && (!total || total > offset + PAGE), next: offset + PAGE };
 }
 
-module.exports = { pageArgs, playlistInfo, fetchMore };
+module.exports = { pageArgs, nextTab, playlistInfo, fetchMore };

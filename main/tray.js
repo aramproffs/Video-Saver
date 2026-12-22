@@ -1,5 +1,5 @@
 const path = require('path');
-const { app, Tray, Menu, nativeImage, dialog } = require('electron');
+const { app, Tray, Menu, nativeImage, dialog, clipboard } = require('electron');
 const appWindow = require('./app-window');
 const activity = require('./activity');
 
@@ -10,13 +10,11 @@ function tooltip(n) {
 }
 
 // Quitting mid-download (here, by closing the window or Cmd+Q: main.js) asks first; the download then shows as
-// Interrupted with Resume next time. Downloads waiting in Up next are not kept, which it says too.
+// Interrupted with Resume next time, and Up next is kept.
 let asking = false;
 async function ask() {
   if (asking) return false;
-  const running = activity.count();
-  const queued = activity.waiting();
-  if (running || queued) {
+  if (activity.count()) {
     const win = appWindow.get();
     asking = true;
     if (win && !win.isVisible()) appWindow.show(); // hidden in the tray: the question would be hidden with it
@@ -25,8 +23,8 @@ async function ask() {
       buttons: ['Quit', 'Cancel'],
       defaultId: 1,
       cancelId: 1,
-      message: running ? 'A download is in progress.' : `${queued === 1 ? 'A download is' : `${queued} downloads are`} waiting in Up next.`,
-      detail: ['Quit anyway?', running && 'You can resume it the next time you open the app.', queued && `Up next (${queued}) is not kept: add ${queued === 1 ? 'it' : 'them'} again after.`].filter(Boolean).join(' '),
+      message: 'A download is in progress.',
+      detail: 'Quit anyway? You can resume it the next time you open the app.',
     }).finally(() => (asking = false));
     if (response !== 0) return false;
   }
@@ -39,15 +37,39 @@ async function quit() {
   app.quit();
 }
 
-// Tray (Windows, Linux) or menu bar (macOS) icon with Show app and Quit. Read from the bundled
+// The menu: Show app, Paste link, Open save folder, Pause or Resume and Quit. The page has the Pause button (it also
+// holds what Resume does), so it says which of the two its button is now ('' for none, setPause) and presses it.
+let pause = '';
+const tell = (command, text) => appWindow.get()?.webContents.send('tray:command', command, text);
+function menu(openFolder) {
+  return Menu.buildFromTemplate([
+    { label: 'Show app', click: appWindow.show },
+    { type: 'separator' },
+    // Read here: the page may read the clipboard only once its window has the focus.
+    { label: 'Paste link', click: async () => (appWindow.show(), tell('paste', await clipboard.readText().catch(() => ''))) },
+    { label: 'Open save folder', click: openFolder },
+    { label: `${pause || 'Pause'} download`, enabled: !!pause, click: () => tell('pause') },
+    { type: 'separator' },
+    { label: 'Quit', click: quit },
+  ]);
+}
+let openSaveFolder = () => {};
+function setPause(label) {
+  pause = ['Pause', 'Resume'].includes(label) ? label : '';
+  tray?.setContextMenu(menu(openSaveFolder));
+}
+
+// Tray (Windows, Linux) or menu bar (macOS) icon. Read from the bundled
 // build/icon.png, not the exe: Windows serves exe icons from a cache that can stay stale.
-async function create() {
+// openFolder: opens the save folder.
+async function create(openFolder) {
+  openSaveFolder = openFolder;
   const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'build', 'icon.png'));
   tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon.resize({ width: 16, height: 16, quality: 'best' }));
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Show app', click: appWindow.show }, { type: 'separator' }, { label: 'Quit', click: quit }]));
+  tray.setContextMenu(menu(openFolder));
   if (process.platform !== 'darwin') tray.on('click', appWindow.show);
   tooltip(activity.count());
   activity.on('count', tooltip);
 }
 
-module.exports = { create, quit, ask };
+module.exports = { create, quit, setPause };

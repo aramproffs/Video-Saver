@@ -35,11 +35,12 @@ function downloadChannelImage(c, opts, dir, onProgress) {
   const file = path.join(dir, `${base}.${ext}`);
   const raw = path.join(dir, `${base}.download`);
   let job = null;
+  const halted = new AbortController(); // a cancel also stops the image being downloaded
   let stopped = ''; // 'cancel' or 'pause' (which starts over on Resume: it is one small image)
   const stopError = () => Object.assign(new Error(stopped === 'pause' ? 'Paused' : 'Download canceled.'), stopped === 'pause' ? { paused: true } : { cancelled: true });
   onProgress({ percent: 0, stage: `Downloading ${LABEL[which].toLowerCase()}` });
   const promise = (async () => {
-    await http.save(url, raw);
+    await http.save(url, raw, undefined, halted.signal).catch((e) => Promise.reject(stopped ? stopError() : e));
     if (stopped) {
       fs.rmSync(raw, { force: true }); // stopped while the image downloaded
       throw stopError();
@@ -49,7 +50,7 @@ function downloadChannelImage(c, opts, dir, onProgress) {
     onProgress({ percent: 1, stage: 'Finishing' });
     return { file, title: `${c.name} ${LABEL[which].toLowerCase()}`, platform: c.platform, format: 'image', quality: LABEL[which], note: '', clip: false };
   })();
-  const stop = (how) => ((stopped = how), job?.cancel());
+  const stop = (how) => ((stopped = how), halted.abort(), job?.cancel());
   return { promise, cancel: () => stop('cancel'), pause: () => stop('pause'), marker: base };
 }
 
