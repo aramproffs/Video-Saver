@@ -17,8 +17,8 @@ const LIST = [
   ['Close Settings', ['Esc']], // the popover's own light dismiss
 ];
 
-// Typing in a field (file name, search, clip times...) keeps the normal paste.
-const typing = (el) => el?.matches?.('input:not([type=checkbox]):not([type=radio]), textarea, select, [contenteditable=""], [contenteditable="true"]');
+// Typing in a field (file name, search, clip times...) keeps the normal paste. A slider or color takes no text.
+const typing = (el) => el?.matches?.('input:not([type=checkbox], [type=radio], [type=range], [type=color]), textarea, select, [contenteditable=""], [contenteditable="true"]');
 
 // The key pressed, whatever Caps Lock says; on a layout that types no Latin character there (Arabic, Cyrillic...),
 // the key at that place on the keyboard.

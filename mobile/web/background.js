@@ -27,7 +27,10 @@ function status(s) {
   VideoEngine.status(on ? s : { active: false });
 }
 
-export function begin(name) {
+let runs = 0; // downloads and recordings that run: the notification stays until the last one ends
+// live: a recording. Next to a download it leaves the notification to that one.
+export function begin(name, live = false) {
+  if (runs++ && live) return;
   title = name || 'Downloading';
   last = 0;
   status({ active: true, title, text: 'Starting', percent: -1 });
@@ -37,13 +40,23 @@ export function begin(name) {
 // after the download starts its bar at 0% again, so it is named ("Sharpening, 37%"); the buttons follow the app's
 // (renderer/components/progress.js): no Pause during that step, neither button while finishing.
 export function progress(p) {
-  if (p.paused) return status({ active: true, title, text: 'Paused', percent: 0, paused: true });
+  if (p.recording) {
+    // A live stream's recording: named only while no download runs next to it. It has no Pause; the app has its buttons.
+    if (runs > 1 || Date.now() - last < 1000) return;
+    last = Date.now();
+    const s = Math.floor(p.live?.seconds || 0);
+    const time = [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, '0')).join(':');
+    return status({ active: true, title: p.recording.title, text: p.live?.bytes > 0 ? `Recording, ${time}` : p.stage, percent: -1, pausable: false, cancelable: false });
+  }
+  if (p.paused || p.batch?.paused) return status({ active: true, title, text: 'Paused', percent: 0, paused: true }); // a paused list lets what ffmpeg works on end
   if (!p.stage || (Date.now() - last < 500 && p.percent < 1)) return;
   last = Date.now();
   const busy = p.percent == null || /Starting|Finishing|Waiting|Retrying|Resuming/.test(p.stage);
   const step = NO_PAUSE.test(p.stage) ? p.stage : '';
-  // A list: how far all of it is, as in the app (Settings > Accessibility > Progress of the whole list).
-  const percent = p.batch?.total > 1 && prefs.get().listProgress ? p.batch.percent : p.percent;
+  // A list: how far all of it is, as in the app (Settings > Miscellaneous > Progress of the whole list).
+  const many = p.batch?.atOnce > 1; // several videos side by side: always as a whole
+  const percent = p.batch?.total > 1 && (many || prefs.get().listProgress) ? p.batch.percent : p.percent;
+  if (many) return status({ active: true, title, text: [`${p.batch.done} of ${p.batch.total} done`, `${Math.round(percent * 100)}%`, p.batch.speed > 0 ? `${formatBytes(p.batch.speed)}/s` : ''].filter(Boolean).join(', '), percent: Math.round(percent * 100), pausable: true, cancelable: true });
   const parts = [p.batch ? `${p.batch.index + 1} of ${p.batch.total}` : '', busy ? p.stage : step, busy ? '' : `${Math.round(percent * 100)}%`, p.speed ? `${formatBytes(p.speed)}/s` : ''];
   const finishing = p.stage.endsWith('Finishing');
   status({ active: true, title, text: parts.filter(Boolean).join(', '), percent: busy ? -1 : Math.round(percent * 100), pausable: !finishing && !step, cancelable: !finishing });
@@ -51,9 +64,14 @@ export function progress(p) {
 
 // Done, failed or canceled: the ongoing notification goes away; a paused download keeps it.
 export function end(r) {
+  runs = Math.max(0, runs - 1);
+  if (runs) return; // a download ended next to a recording, or the other way round
   if (r.paused) return status({ active: true, title, text: 'Paused', percent: 0, paused: true });
   status({ active: false });
 }
+
+// A paused download was canceled: its notification goes too, unless a recording has it.
+export const dropped = () => runs || status({ active: false });
 
 // Asked once before the first download (Android 13+), after a short explanation in the app; not while
 // "Show a notification" is off.
@@ -99,6 +117,14 @@ let refreshSetting = () => {};
 export function prefsChanged() {
   if (shown && !prefs.get().notifications) status({ active: false });
   refreshSetting();
+}
+
+// Settings only a phone has: "Only on Wi-Fi" (host/network.js) under Miscellaneous, before the page fills in its switches
+// (prefs-toggles.js), and what a shared link does with "Download as soon as a link is pasted".
+export function addPhoneSettings() {
+  const hint = $('auto-start-hint');
+  hint.textContent += ' A link shared from another app starts too, and takes you back there.';
+  hint.insertAdjacentHTML('afterend', '<label class="switch"><span>Only on Wi-Fi</span><input type="checkbox" role="switch" data-pref="wifiOnly" aria-describedby="wifi-hint"></label><p class="hint switch-hint" id="wifi-hint">Downloads wait for Wi-Fi, and go on by themselves once it is there. Reading a link still uses a little mobile data.</p>');
 }
 
 // Settings > Notifications > Background downloads: some phones stop long downloads to save battery;

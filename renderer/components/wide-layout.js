@@ -5,6 +5,7 @@ import { $ } from '../lib/dom.js';
 // A loaded playlist's videos take the right column there, with tabs to go to Recent downloads and back; else they stay
 // in the form.
 const queue = $('queue');
+const recordings = $('recordings');
 const root = document.documentElement;
 const wide = matchMedia('(min-width: 1100px)');
 const side = $('side');
@@ -19,9 +20,9 @@ const beside = () => wide.matches && root.dataset.wide === 'on';
 function place() {
   const two = beside();
   if ((queue.parentElement === side) !== two) {
-    if (two) side.prepend(queue);
-    else $('composer').append(queue);
-    queue.classList.toggle('panel', two);
+    if (two) side.prepend(recordings, queue);
+    else $('composer').append(recordings, queue);
+    for (const box of [recordings, queue]) box.classList.toggle('panel', two);
   }
   const list = $('playlist');
   const on = two && listed;
@@ -51,7 +52,9 @@ export function setList(on) {
   listed = on;
   place();
 }
-export const setCount = (n) => ($('side-tab-list').textContent = `This list (${n})`);
+let name = 'This list';
+export const setName = (value = 'This list') => (name = value);
+export const setCount = (n) => ($('side-tab-list').textContent = `${name} (${n})`);
 
 // Ctrl+F searches Recent downloads, also while the playlist is in its place.
 export function showHistory() {

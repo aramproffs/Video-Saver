@@ -15,8 +15,8 @@ export function show(info) {
   const tiktok = info.platform === 'tiktok';
   avatar.disabled = !images.avatar;
   banner.hidden = tiktok;
-  banner.disabled = !images.banner;
-  hint.textContent = images.banner || tiktok ? '' : 'This channel has no banner.';
+  banner.disabled = !images.banner && !images.bannerVideo;
+  hint.textContent = images.bannerVideo ? 'This banner is a video, saved as MP4.' : images.banner || tiktok ? '' : 'This channel has no banner.';
 }
 
 // onDownload('avatar' | 'banner')

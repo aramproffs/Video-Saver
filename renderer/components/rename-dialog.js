@@ -12,12 +12,14 @@ function showError(text) {
   input.setAttribute('aria-invalid', String(!!text));
 }
 
-// Renames a history item's file on disk; done(history) gets the updated list. The extension stays.
+// Renames a history item's file on disk (a missing one: only its name in the list); done(history) gets the updated list. The
+// extension stays.
 export function openRename(item, done) {
   const folder = item.format === 'slideshow'; // slideshow images: a folder, no extension
   const dot = folder ? -1 : item.name.lastIndexOf('.');
   input.value = dot > 0 ? item.name.slice(0, dot) : item.name;
   ext.textContent = folder ? 'folder' : dot > 0 ? item.name.slice(dot) : '';
+  $('rename-hint').hidden = !item.missing;
   showError('');
   current = { item, done };
   dialog.showModal();

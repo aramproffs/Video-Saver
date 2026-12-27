@@ -1,6 +1,7 @@
 import { $, h, icons } from '../lib/dom.js';
 import { draggedOut } from '../lib/send-file.js';
 import { cookieButton } from './add-cookies.js';
+import { showToast } from './toast.js';
 import { canReport, copyDetails } from '../lib/failure-details.js';
 
 const input = $('url');
@@ -20,18 +21,21 @@ export const INVALID = 'Paste a full link to a video, post, playlist or channel.
 // when it closes a "(" in the link. Chinese, Japanese and Arabic text may follow it without a space: their punctuation
 // ends it, and in the links that hold no such letters (LATIN) so does any letter.
 const LATIN = /^https?:\/\/(youtu\.be\/|((www|m|music)\.)?youtube\.com\/(watch|shorts|live|playlist|embed)\b|(vm|vt)\.tiktok\.com\/|(www\.|m\.)?tiktok\.com\/(t\/|@[\w.]*\/(video|photo)\/)|(www\.)?(instagram|twitter|x)\.com\/|fb\.watch\/)/i;
-export function firstLink(text) {
-  let url = text.match(/https?:\/\/[^\s，。、！？；：「」『』（）【】《》〈〉،؟؛]+/i)?.[0] || '';
+// The marks a chat or note puts around it go too (*bold*, `code`, ~struck~, ||hidden||); "_" may end a link's own code, so only as
+// many of those as there are in front. before: the text before this one.
+export function firstLink(text, before = '') {
+  let url = text.match(/https?:\/\/[^\s<>"，。、！？；：「」『』（）【】《》〈〉،؟؛]+/i)?.[0] || '';
+  let lines = (before + text.slice(0, text.indexOf(url))).match(/[*_~|`]*$/)[0].split('_').length - 1;
   if (LATIN.test(url)) url = url.match(/^[\x21-\x7e]+/)[0];
   const count = (c) => url.split(c).length - 1;
-  while (/[.,;:!?'"’”>\]}]$/.test(url) || (url.endsWith(')') && count('(') < count(')'))) url = url.slice(0, -1);
+  while (/[.,;:!?'’”\]}*`~|]$/.test(url) || (url.endsWith(')') && count('(') < count(')')) || (url.endsWith('_') && lines-- > 0)) url = url.slice(0, -1);
   return url;
 }
 
 // Every usable link in a text, each once, also when they run together (a phone keyboard drops the line breaks). A link
 // inside another ("?u=https://…", web.archive.org) and the advert TikTok Lite adds to a copied link are not links of their own.
 export function allLinks(text) {
-  const links = text.split(/(?<![?&][\w.-]+=|\/web\/\w+\/)(?=https?:\/\/)/i).map(firstLink);
+  const links = text.split(/(?<![?&][\w.-]+=|\/web\/\w+\/)(?=https?:\/\/)/i).map((part, i, all) => firstLink(part, all[i - 1]));
   return [...new Set(links.map((l) => detect(l)?.url).filter((u) => u && !/tiktok\.com\/tiktoklite\b/i.test(u)))];
 }
 
@@ -90,6 +94,12 @@ export const receive = (text) => takeText(text);
 // Loads a file as if it was picked ({ url, name }): "Trim or edit…" in Recent downloads.
 let takeFile = () => {};
 export const loadFile = (f) => takeFile(f);
+// Several files or more links than there are bars, as one list (own-list.js): { files: [{ url, name }] } or { links: [url] }.
+let takeMany = () => {};
+export const loadMany = (what) => takeMany(what);
+const BARS = 10;
+// What a paste, the tray or a dropped text file brings: many links become a list, others go to the bars.
+export const siteOf = (url) => detect(url)?.name || '';
 // The file dialog, also while the button is Paste (Ctrl+O).
 let openFile = () => {};
 export const pick = () => openFile();
@@ -124,7 +134,7 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
     const box = $('pasted');
     box.hidden = !pasted.length;
     box.firstElementChild.textContent = pasted.length ? `First of ${pasted.length} pasted links.` : '';
-    box.lastElementChild.textContent = pasted.length > 10 ? 'Load 10' : `Load all ${pasted.length}`;
+    box.lastElementChild.textContent = `Load all ${pasted.length}`;
   };
   $('pasted').lastElementChild.addEventListener('click', () => {
     const links = pasted;
@@ -166,10 +176,13 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
   const touch = document.documentElement.dataset.platform === 'android';
   const unpick = () => (picked = input.readOnly = false);
   const fill = (text, again = false) => {
+    const found = allLinks(text);
+    if (found.length > BARS) return takeMany({ links: found });
+    if (lastUrl && !failed && !found.length && !detect(firstLink(text) || text)?.url) return showToast('There is no link in what you pasted.'); // the loaded one stays
     unpick();
     if (failed || again) lastUrl = null;
     const before = lastUrl;
-    const links = allLinks(text);
+    const links = found;
     const joined = onSeveral(text);
     input.value = (joined || (links.length > 1 ? links[0] : firstLink(text)) || text).trim();
     check({ now: true, showError: true });
@@ -181,7 +194,7 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
 
   fillLink = fill;
 
-  const incoming = (text) => onIncoming(text) || fill(text);
+  const incoming = (text) => (allLinks(text).length <= BARS && onIncoming(text)) || fill(text);
   takeText = (text) => (text.trim() ? incoming(text) : input.focus());
 
   // Links from outside the page (Android share sheet): one that arrived before start-up waits in
@@ -221,9 +234,10 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
     const button = $('paste');
     if (button.disabled) return; // its dialog is open already
     button.disabled = true;
-    const f = await window.api.pickFile().catch(() => null);
+    const f = await window.api.pickFile().catch((e) => showToast(e.message)); // a phone copies it first, and may be full
     button.disabled = input.disabled;
-    loadFile(f);
+    if (f?.files) takeMany(f);
+    else loadFile(f);
   };
   openFile = pickFile;
   const loadFile = (f) => {
@@ -241,6 +255,24 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
   };
 
   takeFile = loadFile;
+  let lists = 0;
+  takeMany = ({ files, links }) => {
+    if (files?.length === 1) return loadFile(files[0]);
+    const n = (files || links).length;
+    clearTimeout(timer);
+    timer = null;
+    showPasted([]);
+    picked = input.readOnly = true;
+    input.value = `${n} ${files ? 'files' : 'links'}`;
+    clearButton.hidden = false;
+    badge.hidden = false;
+    badge.textContent = files ? 'Files' : 'Links';
+    setError('');
+    lastUrl = `list:${++lists}`; // never the same as before
+    onChange({ url: lastUrl, platform: files ? 'file' : 'other', name: badge.textContent, files, links });
+    if (touch) input.blur();
+    else input.focus();
+  };
 
   // Nothing to paste keeps the current link. The Paste button pastes into this bar, Ctrl+V into the next free one.
   const pasteWith = async (use) => {
@@ -252,7 +284,7 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
   $('paste').addEventListener('click', () => (files ? pickFile() : pasteWith(fill)));
 
   // The whole window takes a drop and says so, on top of everything (a popover: also over Settings).
-  const sheet = h('div', { className: 'drop-sheet', popover: 'manual', innerHTML: `${icons.download}<b>Drop to load it</b><span class="hint">A link, video, picture or sound</span>` });
+  const sheet = h('div', { className: 'drop-sheet', popover: 'manual', innerHTML: `${icons.download}<b>Drop to load it</b><span class="hint">Links, videos, pictures or sounds</span>` });
   sheet.setAttribute('aria-hidden', 'true');
   document.body.append(sheet);
   let gone;
@@ -275,12 +307,19 @@ export function init({ onChange, onSubmit, onIncoming, onClear, onSeveral, onAll
     // Read now: the drop's data is gone after an await.
     const list = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
     const link = allLinks(list).length > 1 ? list : list.split(/\r?\n/).find((l) => l.trim() && !l.startsWith('#'));
-    // A file from the computer (desktop) loads as if picked with Files, whichever button is shown; an image dragged
-    // from a web page has no path there, so its link is used as before.
-    const file = e.dataTransfer.files[0] && window.api.dropFile?.(e.dataTransfer.files[0]).catch(() => null);
-    const dropped = file && (await file);
+    // Files from the computer (desktop) load as if picked with Files, whichever button is shown, and a text file as the links
+    // in it; an image dragged from a web page has no path there, so its link is used as before.
+    const asked = e.dataTransfer.files.length && window.api.dropFiles?.(e.dataTransfer.files).catch(() => null);
+    const dropped = asked && (await asked);
     if (input.disabled) return;
-    if (dropped) loadFile(dropped);
+    if (dropped?.files) takeMany(dropped);
+    else if (dropped?.text != null) {
+      const links = allLinks(dropped.text);
+      if (links.length > 1 && links.length <= BARS) fill(dropped.text), onAll(links), showPasted([]);
+      else if (links.length) incoming(links.join('\n'));
+      else setError('There are no links in this text file.');
+    }
     else if (link) incoming(link);
+    else if (dropped?.folder) showToast('A folder cannot be loaded. Drop the files that are in it.');
   });
 }

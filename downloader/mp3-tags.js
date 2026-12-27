@@ -1,4 +1,4 @@
-// What an MP3 says about itself, for players: its title, always; with `more` (Settings > Artist and cover in MP3s) also
+// What an MP3 says about itself, for players: its title, always; with `more` (Settings > Creator and cover in MP3s) also
 // the artist, the album when the site names one, and the video's thumbnail as its cover picture. Written by ffmpeg into
 // the finished file, whose sound is copied. tags: { title, artist, album }.
 const fs = require('fs');
@@ -15,9 +15,10 @@ function tagsOf(raw, key, title, channel) {
   return { title: track.track || title || '', artist: artists || (channel || '').replace(/ - Topic$/, ''), album: (track.track && track.album) || '' };
 }
 
-// The tags for a download: what was typed in the form (opts.tags: { title, artist, more }), else what the site says.
-function chosenTags(tags = {}, typed = {}) {
-  const more = typed.more !== false;
+// The tags for a download: what was typed in the form (opts.tags: { title, artist, more, box }), else what the site says. box
+// (Settings > Creator box for videos saved as audio): off, only a sound (of a sound page or a music site) gets more than its title.
+function chosenTags(tags = {}, typed = {}, sound = false) {
+  const more = typed.more !== false && (typed.box !== false || sound);
   return { more, title: typed.title || tags.title || '', artist: more ? typed.artist ?? tags.artist ?? '' : '', album: more ? tags.album || '' : '' };
 }
 
@@ -30,7 +31,7 @@ const coverArgs = (n) => ['-map', `${n}:v:0`, '-c:v', 'mjpeg', '-q:v', '3', '-vf
 // Resolves whether the cover asked for is in it.
 function addTags(file, tags, { cover = '', out = file } = {}) {
   const stem = file.slice(0, file.lastIndexOf('.'));
-  const picture = `${stem}.file-tmp.jpg`;
+  const picture = `${stem}.file-tmp.cover`; // no picture's ending: ffmpeg would take a "%d" in the name for a numbered series
   const stopped = new AbortController();
   const canceled = () => Object.assign(new Error('Download canceled.'), { cancelled: true });
   let step = null;

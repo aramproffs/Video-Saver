@@ -15,7 +15,7 @@ function update() {
   if (!page.hasSound) lines.push("This sound's file could not be found, but the videos using it can be downloaded.");
   if (!n) lines.push('TikTok lists no videos using this sound, so only the sound itself can be downloaded.');
   else if (get() === 'browse' && n < page.total) lines.push(`The ${n} most popular of ${page.total.toLocaleString()} videos using this sound. TikTok does not list more outside its app.`);
-  if (get() === 'sound') lines.push('Saved as an MP3 with its title and artist.');
+  if (get() === 'sound') lines.push('Saved as an MP3 with its title and creator.');
   hint.textContent = lines.join(' ');
 }
 

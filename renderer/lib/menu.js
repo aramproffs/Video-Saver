@@ -13,7 +13,7 @@ export function openMenu(menu, r) {
 // The arrow keys, Home and End go through its items.
 export function menuKeys(menu) {
   menu.addEventListener('keydown', (e) => {
-    const usable = [...menu.querySelectorAll('.menu-item')].filter((b) => !b.hidden && !b.disabled);
+    const usable = [...menu.querySelectorAll('.menu-item')].filter((b) => b.checkVisibility() && !b.disabled); // some are hidden by the styles (.desktop-only)
     const now = usable.indexOf(document.activeElement);
     const to = { ArrowDown: now + 1, ArrowUp: now < 0 ? -1 : now - 1, Home: 0, End: -1 }[e.key];
     if (to === undefined || !usable.length) return;

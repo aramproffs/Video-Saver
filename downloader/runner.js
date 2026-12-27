@@ -9,6 +9,13 @@ const posix = process.platform !== 'win32';
 // --ignore-config: the user's own yt-dlp settings on this computer are for their yt-dlp, not for this app.
 const baseArgs = () => ['--ignore-config', '--no-playlist', '--no-warnings', '--encoding', 'utf-8', '--ffmpeg-location', bin.ffmpeg, '--js-runtimes', `node:${process.execPath}`];
 
+// yt-dlp fills in what looks like a variable in a folder's name ("$$", "%TEMP%", "$HOME"), and saves elsewhere: such a folder
+// goes to it in a variable, which it fills in once.
+function folderOf(args) {
+  const at = args.indexOf('-P') + 1;
+  return at && /[$%]/.test(args[at]) ? { args: args.with(at, '$MEDIA_SAVER_FOLDER'), env: { MEDIA_SAVER_FOLDER: args[at] } } : { args, env: {} };
+}
+
 function cancelError() {
   return Object.assign(new Error('Download canceled.'), { cancelled: true });
 }
@@ -41,11 +48,13 @@ function run(args, onLine) {
       new Promise((resolve, reject) => {
         if (cancelled) return reject(cancelError());
         const jar = cookies.forRun(); // sign-in cookies ride along when some are saved
+        const temp = bin.ownTemp();
+        const folder = folderOf(args);
         child = bin.running(
-          spawn(bin.ytdlp, [...baseArgs(), ...jar.args, ...args], {
+          spawn(bin.ytdlp, [...baseArgs(), ...jar.args, ...folder.args], {
             windowsHide: true,
             detached: posix,
-            env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+            env: { ...temp.env, ...folder.env, ELECTRON_RUN_AS_NODE: '1' },
           })
         );
         let out = '';
@@ -56,9 +65,10 @@ function run(args, onLine) {
         if (onLine) [child.stdout, child.stderr].forEach((s) => streamLines(s, onLine));
         else child.stdout.on('data', (d) => (out += d));
         child.stderr.on('data', (d) => (err += d));
-        child.on('error', (e) => (jar.done(), reject(new Error(e.code === 'ENOENT' ? 'yt-dlp is missing. Reinstall the app.' : e.message))));
+        child.on('error', (e) => (jar.done(), temp.done(), reject(new Error(e.code !== 'ENOENT' ? e.message : bin.noSpace() ? 'There is not enough disk space for the download engine. Free some space and try again.' : 'yt-dlp is missing. Reinstall the app.'))));
         child.on('close', (code) => {
           jar.done();
+          temp.done();
           if (cancelled) reject(cancelError());
           else if (code === 0) resolve(out);
           else reject(engineError(err));

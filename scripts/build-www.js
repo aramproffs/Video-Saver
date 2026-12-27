@@ -14,8 +14,8 @@ const web = path.join(root, 'mobile', 'web');
 // downloader/ for mobile/web/, and main/'s storage pieces for mobile/web/host/.
 const SHIMS = { fs: 'fs', path: 'path', events: 'events', crypto: 'crypto', electron: 'electron', child_process: 'empty' };
 const SWAPS = {
-  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js', http: 'http.js', ffmpeg: 'ffmpeg.js', 'cookie-store': 'cookie-store.js', 'music-model': 'music-model.js' },
-  main: { settings: 'host/settings.js', thumbs: 'host/thumbs.js', publish: 'host/publish.js' },
+  downloader: { runner: 'runner.js', speed: 'speed.js', binaries: 'shims/empty.js', http: 'http.js', ffmpeg: 'ffmpeg.js', 'text-file': 'text-file.js', 'cookie-store': 'cookie-store.js', 'music-model': 'music-model.js' },
+  main: { settings: 'host/settings.js', thumbs: 'host/thumbs.js', publish: 'host/publish.js', network: 'host/network.js' },
 };
 const androidHost = {
   name: 'android-host',
@@ -31,6 +31,10 @@ const androidHost = {
 
 fs.rmSync(www, { recursive: true, force: true });
 fs.cpSync(path.join(root, 'renderer'), www, { recursive: true });
+// On a phone the link box does not take the focus at start: that would open the keyboard. Android loads nothing over plain http:
+// a picture with such an address is asked for over https.
+const page = path.join(www, 'index.html');
+fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace(' autofocus', '').replace("default-src 'self'", "upgrade-insecure-requests; default-src 'self'"));
 // The license and third-party notices travel inside the APK (GPL-3.0).
 for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) fs.copyFileSync(path.join(root, f), path.join(www, f));
 // Sounds, with a list of them (the WebView cannot read a folder).

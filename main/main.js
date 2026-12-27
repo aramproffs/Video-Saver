@@ -1,4 +1,4 @@
-const { app, BrowserWindow, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, nativeTheme } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -26,6 +26,7 @@ if (!app.requestSingleInstanceLock()) {
 const settings = require('./settings');
 const store = require('./history-store');
 const thumbs = require('./thumbs');
+const { useSystemProxy } = require('./proxy');
 // A download that failed last time cannot be resumed (migrate drops it): its partial files go too, unless an
 // unfinished download uses the same name.
 const { dropFiles } = require('./jobs');
@@ -35,8 +36,26 @@ const binaries = require('../downloader/binaries');
 const prefs = require('./prefs');
 const appWindow = require('./app-window');
 const activity = require('./activity');
-app.on('second-instance', () => appWindow.show());
 const tray = require('./tray');
+const taskbar = require('./taskbar');
+const { clipboard } = require('electron');
+// Started again: this window shows. From the taskbar icon's menu (Windows) it also does what was chosen there.
+// So it does with the page the browser's bookmark sends (browser-link.js), which loads as a pasted link.
+const browserLink = require('./browser-link');
+const follow = async (what, page = '') => {
+  if (what === 'folder') return openSaveFolder();
+  appWindow.show();
+  if (page || what === 'paste') appWindow.get()?.webContents.send('tray:command', 'paste', page || (await clipboard.readText().catch(() => '')));
+};
+app.on('second-instance', (_e, argv) => follow(taskbar.asked(argv), browserLink.asked(argv)));
+// A Mac says it this way, also when the link starts the app.
+let early = '';
+app.on('open-url', (e, link) => {
+  e.preventDefault();
+  const page = browserLink.pageOf(link);
+  if (started) follow('', page);
+  else early = page;
+});
 const windowState = require('./window-state');
 const { openSaveFolder } = require('./ipc');
 
@@ -53,7 +72,10 @@ let started = false;
 function afterFirstScreen() {
   const tasks = [
     () => tray.create(openSaveFolder),
-    () => thumbs.prune(store.all()),
+    () => taskbar.menu(),
+    () => require('./hotkey').set(prefs.get().hotkey) || setTimeout(() => appWindow.get()?.webContents.send('tray:command', 'hotkey-taken'), 1500), // once the page listens
+    () => (taskbar.asked(process.argv) || browserLink.asked(process.argv) || early) && setTimeout(follow, 1500, taskbar.asked(process.argv), browserLink.asked(process.argv) || early), // once the page listens
+    () => settings.held() || thumbs.prune(store.all()), // the history is not known yet
     () => require('./updater').start(),
     () => setTimeout(() => binaries.update(prefs.get().engineChannel), 10000), // later still, so it does not compete with the first link fetch
   ];
@@ -107,6 +129,7 @@ function createWindow() {
     tray.quit();
   });
   win.on('session-end', appWindow.allowQuit); // Windows shutting down or logging off: no question
+  win.on('focus', useSystemProxy);
 
   // A dropped link must never navigate the app away from its own page.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -116,10 +139,16 @@ function createWindow() {
 // Windows notifications use the installer's shortcut ID; in development Electron's default is kept.
 if (app.isPackaged) app.setAppUserModelId('app.videosaver.desktop');
 
+// Without Electron's own menu, whose keys work also while it is hidden: Ctrl+R would load the page anew during a download. A Mac
+// needs one for its usual keys (Cmd+C, Cmd+Q).
+Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' }]) : null);
+
 app.whenReady().then(() => {
+  useSystemProxy();
   thumbs.register();
   require('./sound').register();
   require('./media').register();
+  require('./watch').register();
   binaries.prepare(); // copy yt-dlp if needed (first run only)
   createWindow();
   // macOS Dock icon: shows the hidden window (once it has first painted).

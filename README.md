@@ -34,7 +34,7 @@ or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/down
 is not code signed, so Windows SmartScreen may warn the first time: choose "More info", then
 "Run anyway".
 
-**Mac (macOS 12 or newer):**
+**Mac (macOS 13 or newer):**
 
 1. Download the file for your Mac from the table above (**Which Mac do I have?** is right under it):
    `Media-Saver-<version>-arm64.dmg` for an M chip, `Media-Saver-<version>-x64.dmg` for Intel.

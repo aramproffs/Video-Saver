@@ -1,6 +1,7 @@
 import { h, icons } from '../lib/dom.js';
 import { formatBytes } from '../lib/bytes.js';
-import { openFile } from '../lib/open-file.js';
+import { formatDuration } from '../lib/time.js';
+import { openFile, showFile } from '../lib/open-file.js';
 import { dragOut } from '../lib/send-file.js';
 
 const PENDING = { paused: 'Paused', interrupted: 'Interrupted' };
@@ -34,17 +35,22 @@ function datePart(ms, byDay) {
 
 // The site first ("YouTube"), then ["MP4 1080p", "14.8 MB", "12:52"] ("MP4 1080p, no sound" after Remove sound, ", no music" after Remove music), ["MP3", ...], ["Image", ...]
 // or ["Slideshow, 9 images", ...]. Older entries may lack format or date.
-function metaParts(item, byDay) {
-  if (PENDING[item.status]) return [PENDING[item.status]];
+// byChannel: found by who made it, which is then named after the site. Each part has a class: the pictures view leaves some out.
+function metaParts(item, byDay, byChannel) {
+  const part = (what, ...text) => text.some(Boolean) && h('span', { className: `m-${what}` }, ...text);
+  if (PENDING[item.status]) return [part('state', PENDING[item.status])];
   const noMusic = (item.music ?? item.opts?.music) ? ', no music' : '';
-  const kind = item.format === 'image' ? (item.quality && item.quality !== 'Image' ? item.quality : 'Image') : item.format === 'slideshow' ? `Slideshow, ${item.quality}` : item.format === 'mp3' ? (item.quality || 'MP3') + noMusic : `MP4 ${item.quality || ''}`.trim() + (item.opts?.mute ? ', no sound' : noMusic); // item.music: what was done (older entries: what was asked)
+  const kind = item.format === 'subs' ? item.quality || 'Subtitles' : item.format === 'image' ? (item.quality && item.quality !== 'Image' ? item.quality : 'Image') : item.format === 'slideshow' ? `Slideshow, ${item.quality}` : item.format === 'mp3' ? (item.quality || 'MP3') + noMusic : `MP4 ${item.quality || ''}`.trim() + (item.opts?.mute ? ', no sound' : noMusic); // item.music: what was done (older entries: what was asked)
   const site = item.platform === 'File' ? 'Your file' : item.platform;
-  return [site, kind, item.size ? formatBytes(item.size) : '', item.date ? datePart(item.date, byDay) : ''].filter(Boolean);
+  return [part('site', [site, byChannel && item.channel].filter(Boolean).join(', ')), part('kind', ...(/^MP4 /.test(kind) ? [h('span', { textContent: 'MP4' }), ' '] : []), h('span', { textContent: kind.replace(/^MP4 /, '') })), part('size', item.size ? formatBytes(item.size) : ''), item.date && datePart(item.date, byDay)].filter(Boolean);
 }
+
+// In the corner of its picture (pictures view): how long it plays, else what it is.
+const cornerOf = (item) => (item.length ? formatDuration(item.length) : { mp3: 'MP3', image: item.quality?.startsWith('GIF') ? 'GIF' : 'Image', slideshow: item.quality, subs: 'Text' }[item.format] || '');
 
 // What stands in for a missing thumbnail: a picture of what was saved.
 function placeholder(item) {
-  const icon = item.format === 'mp3' ? 'music' : item.format === 'mp4' || !item.format ? 'movie' : item.quality === 'Profile picture' ? 'user' : 'photo';
+  const icon = item.format === 'subs' ? 'text' : item.format === 'mp3' ? 'music' : item.format === 'mp4' || !item.format ? 'movie' : item.quality === 'Profile picture' ? 'user' : 'photo';
   return h('span', { innerHTML: icons[icon] }).firstElementChild;
 }
 
@@ -53,6 +59,7 @@ export const thumbSrc = (item) => (item.thumb ? window.api.thumbSrc?.(item.thumb
 
 function thumbnail(item) {
   const box = h('span', { className: 'history-thumb' });
+  if (cornerOf(item)) box.append(h('span', { className: 'history-length', textContent: cornerOf(item) }));
   if (!item.thumb) return box.append(placeholder(item)), box;
   const img = h('img', { alt: '', loading: 'lazy' });
   img.src = thumbSrc(item);
@@ -61,7 +68,8 @@ function thumbnail(item) {
   return box;
 }
 
-// A click or tap on a finished row's picture selects it (history.js removes the selected rows from the list together).
+// A click or tap on a finished row's picture, or above or below it (historyRow), selects it (history.js removes the selected rows
+// from the list together).
 function selectable(box, select) {
   box.append(h('span', { className: 'history-check', innerHTML: icons.check }));
   box.addEventListener('click', (e) => (e.stopPropagation(), select(e.shiftKey)));
@@ -70,20 +78,50 @@ function selectable(box, select) {
   for (const type of ['contextmenu', 'dragstart']) box.addEventListener(type, (e) => e.preventDefault());
 }
 
+// Recent downloads as pictures (desktop): rest the pointer on a video's, and it plays there without sound. Also with the
+// system's animations off: nothing moves unless it is pointed at.
+function moving(box, item, pictures) {
+  let timer, video = null;
+  const stop = () => {
+    clearTimeout(timer);
+    video?.removeAttribute('src');
+    video?.load(); // lets go of the file
+    video?.remove();
+    video = null;
+  };
+  box.addEventListener('pointerenter', () => {
+    if (!pictures()) return;
+    stop();
+    timer = setTimeout(() => {
+      const el = (video = h('video', { muted: true, loop: true, className: 'history-moving', src: `vs-media://h/${item.id}/0` }));
+      // From a little way in: many start with a black picture. One the app cannot play stays a picture.
+      el.addEventListener('loadedmetadata', () => (el.videoWidth ? (el.currentTime = Math.min(el.duration / 10, 30)) : stop()), { once: true });
+      el.addEventListener('playing', () => el.classList.add('is-on'), { once: true });
+      el.addEventListener('error', () => video === el && stop());
+      box.append(el);
+      el.play().catch(() => {});
+    }, 350);
+  });
+  box.addEventListener('pointerleave', stop);
+  box.addEventListener('click', stop);
+}
+
 const iconButton = (icon, label, onclick, extra = '') =>
   h('button', { className: `btn btn-ghost btn-icon ${extra}`.trim(), type: 'button', innerHTML: icons[icon], ariaLabel: label, title: label, onclick });
 
-// One history row. handlers: onResume, onDiscard, onRedownload, onMenu(item, button, meta), onSelect(item, range: Shift was held),
-// selected (this row is), byDay (the list is under day headings). A finished row's name opens the file (its picture selects it); folder, open and "more"
+// One history row. handlers: onOpen (its name was pressed), onResume, onDiscard, onRedownload, onMenu(item, button, meta), onSelect(item, range: Shift was held),
+// selected (this row is), byDay (the list is under day headings). A finished row's name plays or shows it here (its picture selects it); folder, open and "more"
 // sit on the right.
 export function historyRow(item, handlers) {
   const meta = h('span', { className: 'history-meta' }); // spans: the row's name area is a button
   if (item.missing) meta.append(h('span', { className: 'badge badge-warn', textContent: 'Missing file' }));
   // Each part stays on one line; the dots between them are drawn by components.css, which hides the one at a line break.
-  for (const part of metaParts(item, handlers.byDay)) meta.append(typeof part === 'string' ? h('span', { textContent: part }) : part);
+  meta.append(...metaParts(item, handlers.byDay, handlers.byChannel?.(item)));
 
-  const text = h('span', { className: 'history-text' }, h('span', { className: 'history-title', textContent: item.name, title: item.title || item.name, dir: 'auto' }), meta);
+  const text = h('span', { className: 'history-text' }, h('span', { className: 'history-title', textContent: item.name, title: [item.title || item.name, item.channel].filter(Boolean).join('\n'), dir: 'auto' }), meta);
   const pending = !!PENDING[item.status];
+  // Above, below or left of its picture in the list: that selects it too. (A key's click has no place: detail 0.)
+  const besideThumb = (e) => e.detail > 0 && !handlers.pictures() && e.clientX < main.firstElementChild.getBoundingClientRect().right + 6;
   let main;
   let actions;
   if (pending) {
@@ -94,11 +132,12 @@ export function historyRow(item, handlers) {
     actions = item.status === 'interrupted' ? [button('Resume', () => handlers.onResume(item)), button('Remove', () => handlers.onDiscard(item.id))] : [];
   } else {
     // A missing file is aria-disabled, not disabled: a disabled button would swallow clicks on its picture.
-    const open = () => !item.missing && openFile(item.file);
-    main = h('button', { className: 'history-main', type: 'button', ariaDisabled: String(!!item.missing), tabIndex: item.missing ? -1 : 0, title: item.missing ? '' : `Open ${item.name}`, onclick: open }, thumbnail(item), text);
+    const open = (e) => (besideThumb(e) ? handlers.onSelect(item, e.shiftKey) : !item.missing && handlers.onOpen(item));
+    const verb = item.format === 'subs' ? 'Open' : /^(image|slideshow)$/.test(item.format) ? 'View' : 'Play';
+    main = h('button', { className: 'history-main', type: 'button', ariaDisabled: String(!!item.missing), tabIndex: item.missing ? -1 : 0, title: item.missing ? '' : `${verb} ${item.name}`, onclick: open }, thumbnail(item), text);
     const more = iconButton('more', 'More actions', () => handlers.onMenu(item, more, meta));
     actions = [
-      iconButton('folder', 'Show in folder', () => window.api.showFile(item.file), 'history-inline'),
+      iconButton('folder', 'Show in folder', () => showFile(item.file), 'history-inline'),
       iconButton('open', 'Open', () => openFile(item.file), 'history-inline'),
       more,
     ];
@@ -112,6 +151,8 @@ export function historyRow(item, handlers) {
   const li = h('li', { className: pending ? 'is-pending' : handlers.selected ? 'is-selected' : '' }, main, h('div', { className: 'history-actions' }, ...actions));
   if (pending) return li;
   selectable(main.firstElementChild, (range) => handlers.onSelect(item, range));
+  li.addEventListener('click', (e) => e.target === li && besideThumb(e) && handlers.onSelect(item, e.shiftKey)); // the row's own edge, around its button
+  if (!android && !item.missing && (item.format || 'mp4') === 'mp4') moving(main.firstElementChild, item, handlers.pictures);
   dragOut(main, () => (item.missing ? '' : item.file));
   return li;
 }

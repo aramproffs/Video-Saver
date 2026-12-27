@@ -1,6 +1,6 @@
 import { $, h, helpTip } from '../lib/dom.js';
 import { formatDuration } from '../lib/time.js';
-import { parseRange, inRange, RANGE_ERROR } from '../lib/range.js';
+import { parseRange, inRange, rangeText, RANGE_ERROR } from '../lib/range.js';
 import * as layout from './wide-layout.js';
 
 const root = $('playlist');
@@ -17,7 +17,9 @@ const moreMsg = $('playlist-more-msg');
 const rest = $('playlist-rest');
 const restText = $('playlist-rest-text');
 const restButton = $('playlist-rest-button');
+const tools = $('playlist-tools'); // Find and the order
 const find = $('playlist-find');
+const order = $('playlist-sort');
 const noneFound = $('playlist-none-found');
 const FIND_FROM = 8; // rows from which the search box shows
 
@@ -59,7 +61,7 @@ const matching = () => rows.filter((r) => !r.li.hidden);
 function filter() {
   const q = find.value.trim().toLowerCase();
   for (const r of rows) r.li.hidden = !!q && !r.entry.title.toLowerCase().includes(q);
-  find.hidden = rows.length < FIND_FROM && !q;
+  tools.hidden = rows.length < FIND_FROM && !q && !order.value;
   const none = !!q && !matching().length;
   list.hidden = none;
   noneFound.textContent = none ? `No titles match "${find.value.trim()}".${more.hidden ? '' : ' Load more to search further.'}` : '';
@@ -71,13 +73,31 @@ find.addEventListener('input', () => {
   rest.hidden = rest.hidden || !!find.value.trim(); // "Select all 132" is about the whole list
 });
 
+// The order the rows are shown in, and downloaded in; each keeps its number. Rows that a page adds are sorted in.
+const ORDERS = { views: (a, b) => (b.entry.views || 0) - (a.entry.views || 0), long: (a, b) => (b.entry.duration || 0) - (a.entry.duration || 0), short: (a, b) => (a.entry.duration || Infinity) - (b.entry.duration || Infinity) };
+const shownRows = () => (order.value ? [...rows].sort(ORDERS[order.value]) : rows);
+function arrange() {
+  order.querySelector('[value="views"]').hidden = !rows.some((r) => r.entry.views);
+  for (const value of ['long', 'short']) order.querySelector(`[value="${value}"]`).hidden = !rows.some((r) => r.entry.duration);
+  if (order.value) list.append(...shownRows().map((r) => r.li));
+}
+order.addEventListener('change', (e) => {
+  e.stopPropagation(); // no option of the download
+  list.append(...shownRows().map((r) => r.li));
+  list.scrollTop = 0;
+  onChange();
+});
+// 1234 -> "1.2K views"
+const views = (n) => (n ? `${new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n)} view${n === 1 ? '' : 's'}` : '');
+
 // number: its place in the list, which "Select" takes.
 function row(entry, checked, number) {
   const input = h('input', { type: 'checkbox', checked, disabled: locked });
-  const length = entry.duration ? formatDuration(entry.duration) : '';
+  const length = [entry.duration ? formatDuration(entry.duration) : '', views(entry.views)].filter(Boolean).join(', ');
   const meta = h('span', { className: 'playlist-meta', textContent: length });
   const img = h('img', { alt: '', loading: 'lazy', src: entry.thumbnail || '' });
   img.addEventListener('error', () => (img.style.visibility = 'hidden'));
+  if (!entry.thumbnail) img.style.visibility = 'hidden';
   const text = h('span', { className: 'playlist-text' }, h('span', { className: 'playlist-title', textContent: entry.title, title: entry.title, dir: 'auto' }), meta);
   const li = h('li', {}, h('label', { className: 'playlist-item' }, input, h('span', { className: 'playlist-number', textContent: number }), img, text));
   const r = { entry, input, meta, li, length };
@@ -88,12 +108,16 @@ function row(entry, checked, number) {
 // The user's own choice (picked) stays when the row turns out to be downloaded already (markDownloaded).
 const pick = (r, on) => (r.input.checked = r.picked = on);
 
-// Only the list's first video starts selected; rows added by Load more start unselected.
+// Only the list's first video starts selected; rows added by Load more start unselected. With Settings > Start with every
+// new video ticked all do, and those downloaded before lose it again (markDownloaded).
+let tickAll = false;
+export const setTickAll = (on) => (tickAll = on);
 function add(entries) {
-  const added = entries.map((e, i) => row(e, !rows.length && i === 0, rows.length + i + 1));
+  const added = entries.map((e, i) => row(e, tickAll || (!rows.length && i === 0), rows.length + i + 1));
   rows.push(...added);
   list.style.setProperty('--digits', `${String(rows.length).length}ch`); // the numbers line up
   list.append(...added.map((r) => r.li));
+  arrange();
   filter();
   updateCount();
   marked = onAdded(entries.map((e) => e.id));
@@ -151,13 +175,14 @@ export const ids = () => rows.map((r) => r.entry.id);
 // info: { entries, total, hasMore } from the main process.
 export function show(info) {
   shown++;
+  layout.setName({ links: 'Your links', files: 'Your files' }[info.own]);
   noun = info.noun || (info.audioOnly ? 'track' : 'video'); // an Instagram profile's posts, a music site's tracks
   filling = restNew = false;
   more.classList.remove('is-loading');
   all.disabled = none.disabled = more.disabled = range.disabled = restButton.disabled = locked;
   rows = [];
   list.replaceChildren();
-  range.value = find.value = rangeMsg.textContent = moreMsg.textContent = '';
+  range.value = find.value = order.value = rangeMsg.textContent = moreMsg.textContent = '';
   total = info.total || null;
   more.hidden = !info.hasMore;
   nextPage = info.next ?? null;
@@ -175,9 +200,59 @@ export function hide() {
   list.replaceChildren();
 }
 
-// row: its place in the list, so a video listed twice gets its status on the right row.
-export const selected = () => rows.flatMap((r, row) => (r.input.checked ? [{ id: r.entry.id, url: r.entry.url, title: r.entry.title, row }] : []));
+// In the order shown. row: its place in the list, so a video listed twice gets its status on the right row.
+export const selected = () => shownRows().flatMap((r) => (r.input.checked ? [{ id: r.entry.id, url: r.entry.url, title: r.entry.title, row: rows.indexOf(r) }] : []));
 export const loaded = () => rows.length;
+// The order chosen, and back (a waiting download that is changed).
+export const sorted = () => order.value;
+export function setOrder(value) {
+  order.value = value;
+  order.dispatchEvent(new Event('change'));
+}
+
+// A row of a list made here was read (own-list.js): its name, picture and length.
+export function setRow(i, { title, thumbnail, duration }) {
+  const r = rows[i];
+  if (!r) return;
+  if (title) {
+    r.entry.title = title;
+    Object.assign(r.li.querySelector('.playlist-title'), { textContent: title, title });
+  }
+  const img = r.li.querySelector('img');
+  if (thumbnail) Object.assign(img, { src: thumbnail }).style.visibility = '';
+  if (duration && !r.length) {
+    r.length = formatDuration(duration);
+    if (!/is-(done|skipped|paused|downloading)/.test(r.meta.className)) r.meta.textContent = r.length;
+  }
+}
+
+// Marks one row as downloaded before, by its place (a pasted link's video is known only once it was read).
+export function markRow(i, on) {
+  const r = rows[i];
+  if (!r) return;
+  if (on && !r.downloaded && !r.picked) r.input.checked = false;
+  r.downloaded = on;
+  if (!/is-(done|skipped|paused|downloading)/.test(r.meta.className)) r.meta.textContent = on ? ['Downloaded', r.length].filter(Boolean).join(', ') : r.length;
+  updateCount();
+}
+
+// Every row selected (a list made here: what was pasted or dropped is wanted).
+export const pickAll = () => (rows.forEach((r) => (r.input.checked = true)), updateCount());
+// Only these rows, by number (a waiting download that is changed); more pages are listed first when it needs them. ids: the videos
+// they were then, which are ticked wherever they are now: a channel may have new ones on top since.
+export async function pickNumbers(numbers, ids = []) {
+  const asked = shown;
+  range.value = rangeText(numbers);
+  const done = pickRange();
+  range.value = '';
+  await done;
+  if (asked !== shown || !ids.length || numbers.every((n, i) => rows[n - 1]?.entry.id === ids[i])) return;
+  const listed = () => rows.filter((r) => ids.includes(r.entry.id));
+  if (listed().length < ids.length && !more.hidden && !locked) await loadMore(); // moved on to the next page
+  if (asked !== shown || !listed().length) return;
+  rows.forEach((r) => pick(r, ids.includes(r.entry.id)));
+  updateCount();
+}
 
 export function setDisabled(disabled) {
   locked = disabled;
@@ -198,12 +273,13 @@ export function setStatus({ index, status, reason }, percent) {
   const r = rows[runningRows[index]]?.entry.id === id ? rows[runningRows[index]] : rows.find((row) => row.entry.id === id);
   if (!r) return;
   const text = { downloading: percent != null ? `${Math.round(percent * 100)}%` : 'Downloading', paused: 'Paused', done: 'Done', skipped: 'Skipped' }[status];
+  const starts = status === 'downloading' && !r.meta.classList.contains('is-downloading');
   r.meta.textContent = text;
   r.meta.title = reason || '';
   r.meta.className = `playlist-meta is-${status}`;
   if (status === 'done') (r.downloaded = true), updateNew();
   // The row comes into view inside the list only: the page stays where the user is reading.
-  if (status === 'downloading' && percent == null && !r.li.hidden) {
+  if (starts && !r.li.hidden) {
     const box = list.getBoundingClientRect();
     const at = r.li.getBoundingClientRect();
     if (at.top < box.top) list.scrollTop += at.top - box.top;
@@ -272,10 +348,11 @@ restButton.addEventListener('click', async () => {
 more.addEventListener('click', async () => {
   const [first] = (await loadMore()) || [];
   // The new rows are below the ones in view: scroll the list to them.
-  if (first && !first.li.hidden) list.scrollTop += first.li.getBoundingClientRect().top - list.getBoundingClientRect().top;
+  if (first && !first.li.hidden && !order.value) list.scrollTop += first.li.getBoundingClientRect().top - list.getBoundingClientRect().top;
 });
 // "10" selects the first 10, "4-7" videos 4 to 7; numbers past the loaded rows load more pages first.
-range.addEventListener('change', async () => {
+range.addEventListener('change', pickRange);
+async function pickRange() {
   const text = range.value.trim();
   const ranges = text ? parseRange(text) : null;
   rangeMsg.textContent = text && !ranges ? RANGE_ERROR : '';
@@ -293,7 +370,8 @@ range.addEventListener('change', async () => {
   if (asked !== shown) return; // another link was loaded meanwhile
   if (last > rows.length && more.hidden) rangeMsg.textContent = `This list has only ${rows.length} ${noun}${rows.length === 1 ? '' : 's'}.`;
   if (!rows.some((_r, i) => inRange(ranges, i + 1))) return; // none of them: the choice stays as it is
-  rows.forEach((r, i) => pick(r, inRange(ranges, i + 1)));
+  const first = order.value && /^\d+$/.test(text) ? shownRows().slice(0, last) : null; // "10": the first 10 as they are shown
+  rows.forEach((r, i) => pick(r, first ? first.includes(r) : inRange(ranges, i + 1)));
   updateCount();
-});
+}
 helpTip($('playlist-range-btn'));

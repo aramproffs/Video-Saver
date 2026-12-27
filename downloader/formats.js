@@ -3,7 +3,7 @@
 const capped = (dim, max) => `bv*[${dim}<=${max}]+ba/b[${dim}<=${max}]/wv*[${dim}>0]+ba/w[${dim}>0]/bv*+ba/b`;
 const best = 'bv*+ba/b';
 // Lowest single file with a known size: TikTok's size-less "download" format is the watermarked one.
-const worst = 'w[height>0][vcodec^=h264]/w[height>0]/w';
+const worst = 'w[height>0][vcodec^=h264]/w[height>0]/w/wv*+ba'; // the last: picture and sound apart
 
 // One TikTok version by format id, on any of its servers ("<id>-0", "<id>-1"; "play" has none): a file with sound as
 // it is, a video-only one with the separate sound (`ba`), as HD merges them for some long videos.

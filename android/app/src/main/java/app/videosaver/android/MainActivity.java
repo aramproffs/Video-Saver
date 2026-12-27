@@ -1,5 +1,6 @@
 package app.videosaver.android;
 
+import android.content.Intent;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
 import com.videosaver.engine.VideoEnginePlugin;
@@ -15,6 +16,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(VideoFilesPlugin.class);
         registerPlugin(VideoSharePlugin.class);
         registerPlugin(VideoUpdatePlugin.class);
+        // Made anew by Android (which had closed it in the background): the link shared then was handled, and is not loaded again.
+        if (savedInstanceState != null) setIntent(new Intent(this, MainActivity.class));
         super.onCreate(savedInstanceState);
     }
 }

@@ -126,6 +126,11 @@
 .check-help-row .help { position: static; margin: 0; }
 .check-help-row .help-btn { position: relative; width: 16px; height: 16px; font-size: 11px; } /* smaller beside a checkbox label; keeps its larger tap area around the button, not the row */
 .check-help-row .help-tip { left: 0; right: 0; width: auto; }
+/* "Listen": no higher than its row; the space above and below it takes a tap too. */
+.btn-small { position: relative; min-width: 0; min-height: 28px; padding: 0 10px; font-size: var(--text-sm); border-radius: var(--radius-inner); }
+.btn-small::after { content: ''; position: absolute; inset: -9px 0; }
+.check-help-row .check { flex: none; }
+.check-help-row .btn-small { flex: none; margin-inline: var(--space-1) 4px; }
 .check input:focus-visible, .playlist-item input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   .settings-panel:popover-open { animation-name: fade; }
@@ -246,6 +251,14 @@
 .toast[hidden] { display: none; }
 .toast:has(#toast-action[hidden]) { min-height: var(--control); padding-right: var(--space-2); } /* a message without an action */
 .toast .btn { color: var(--accent); font-weight: 600; }
+/* Two columns: in the empty part of the header, so it covers neither Download nor the list; left of Settings while that is open. */
+@media (min-width: 1100px) {
+  [data-wide="on"] .toast { inset: var(--space-3) calc(max(0px, 50vw - 660px) + var(--space-3) + 52px) auto auto; max-width: min(720px, 100vw - 320px); margin: 0; padding-block: 0; }
+  [data-wide="on"]:has(#settings:popover-open) .toast { right: 396px; max-width: calc(100vw - 620px); }
+}
+@media (min-width: 1100px) and (max-height: 840px) {
+  [data-wide="on"] .toast { top: 12px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .toast { animation-name: fade; }
 }
@@ -327,6 +340,11 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 /* Subtle edge over the image so light and dark thumbnails stay framed in every theme. */
 .thumb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--thumb-edge); pointer-events: none; }
 .playlist-item img, .history-thumb { outline: 1px solid var(--thumb-edge); outline-offset: -1px; }
+/* Watch it before it is downloaded: the whole picture is the button. */
+.thumb-play { position: absolute; inset: 0; z-index: var(--z-raised); display: grid; place-items: center; padding: 0; color: var(--on-scrim); background: none; border: 0; border-radius: inherit; cursor: pointer; }
+.thumb-play .icon { padding: 7px; width: 34px; height: 34px; fill: currentColor; background: var(--scrim); border-radius: 50%; transition: transform var(--dur) var(--ease-out); }
+@media (hover: hover) { .thumb-play:hover .icon { transform: scale(1.08); } }
+.thumb-play:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 /* Downloaded before: when and as what, with Show in folder and Open at the end of the row. */
 .preview:has(.preview-actions:not([hidden])) { grid-template-columns: 128px 1fr auto; }
 .preview:has(.preview-actions:not([hidden])) .preview-text { gap: 0; }
@@ -376,15 +394,15 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 }
 .more > summary::-webkit-details-marker { display: none; }
 .more > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* What is set in it, while it is closed. */
-.more-set { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-sm); font-weight: 600; color: var(--accent); }
-.more-set:empty, .more[open] .more-set { display: none; }
 .more-chevron { color: var(--text-muted); transition: transform var(--dur) var(--ease-out); }
 @media (hover: hover) { .more > summary:hover .more-chevron { color: var(--text); } }
 .more[open] .more-chevron { transform: rotate(180deg); }
+/* Smaller than the main controls: what is in More options, the lists' tools, and the player's buttons. */
+.playlist-actions, .playlist-tools, .history-tools, .history-head-actions, .player-cut, .player-actions, .more-body :is(.input, .btn:not(.btn-icon)) { --control: var(--control-small); }
+.more-body .input, .playlist-actions .input { font-size: var(--text-md); }
 .more-body { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-1); }
 @media (prefers-reduced-motion: reduce) {
-  .more-chevron { transition: none; }
+  .more-chevron, .thumb-play .icon { transition: none; }
 }
 /* "Seconds for specific slides [box] ?": the tip opens under the whole row so it fits on a phone. */
 .slide-times-row { position: relative; display: flex; align-items: center; gap: var(--space-1); }
@@ -433,7 +451,8 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 .playlist-meta.is-skipped { color: var(--danger); }
 #playlist-more { align-self: center; }
 
-.playlist-find { min-height: 40px; font-size: var(--text-md); }
+.playlist-tools { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1); }
+.playlist-tools .input { font-size: var(--text-md); }
 
 /* Two columns: a playlist in the right column (wide-layout.js), under tabs that lead to Recent downloads; the list takes
    the height there is. */
@@ -503,6 +522,7 @@ kbd { font: inherit; font-size: var(--text-sm); padding: 1px 6px; color: var(--t
 /* Channel images (profile picture, banner) */
 .channel-images-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #channel-images .hint:empty { display: none; }
+#channel-images .btn { gap: 0.3em; }
 
 /* "?" help tooltip */
 .help { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
@@ -558,7 +578,90 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
 /* Subtitles */
 .subs-fields { display: flex; flex-direction: column; gap: var(--space-2); }
 
+/* A picture of the video to work on (lib/video-picture.js): Crop or turn, and how subtitles look in it. */
+.stage { position: relative; display: grid; place-items: center; height: 240px; overflow: hidden; background: var(--fill); border-radius: var(--radius); touch-action: none; }
+.stage canvas { display: block; max-width: 100%; max-height: 240px; }
+.stage > .spinner { position: absolute; top: 10px; right: 10px; z-index: var(--z-raised); color: var(--on-scrim); }
+.stage.is-loading > .spinner { display: block; }
+.stage-moment { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+.stage-moment .range { display: block; min-height: 32px; }
+.stage-moment .hint { align-self: start; line-height: 32px; }
+.clip-stage { margin-top: var(--space-half); touch-action: auto; }
+.stage-time { position: absolute; left: 10px; bottom: 10px; padding: 0 var(--space-1); font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 24px; color: var(--on-scrim); background: var(--scrim); border-radius: var(--radius-inner); }
+/* Times under a slider (lib/time-marks.js), from the middle of its thumb at one end to that at the other. */
+.time-marks { position: relative; height: 22px; margin: 0 8px; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--text-muted); user-select: none; -webkit-user-select: none; }
+.time-marks span { position: absolute; top: 6px; translate: -50% 0; }
+.time-marks span::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 5px; background: var(--border-strong); }
+.time-marks span:first-child { translate: 0 0; }
+.time-marks span:last-child { translate: -100% 0; }
+.time-marks span:first-child::before { left: 0; }
+.time-marks span:last-child::before { left: auto; right: 0; }
+#clip-marks { margin: calc(-1 * var(--space-half)) 8px var(--space-1); }
+.crop-fields, .burn { display: flex; flex-direction: column; gap: 12px; }
+.crop-frame { position: absolute; border: 2px solid var(--on-scrim); box-shadow: 0 0 0 1px oklch(0.18 0.012 245 / 0.6), 0 0 0 999px oklch(0.18 0.012 245 / 0.62); cursor: move; touch-action: none; }
+.crop-frame:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.crop-frame::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.45; background: linear-gradient(var(--on-scrim), var(--on-scrim)) 33.3% 0 / 1px 100% no-repeat, linear-gradient(var(--on-scrim), var(--on-scrim)) 66.6% 0 / 1px 100% no-repeat, linear-gradient(var(--on-scrim), var(--on-scrim)) 0 33.3% / 100% 1px no-repeat, linear-gradient(var(--on-scrim), var(--on-scrim)) 0 66.6% / 100% 1px no-repeat; }
+.crop-corner { position: absolute; width: 24px; height: 24px; }
+.crop-corner::before { content: ""; position: absolute; inset: 6px; background: var(--on-scrim); border: 1px solid oklch(0.18 0.012 245 / 0.6); border-radius: 3px; }
+.crop-corner.is-nw { top: -13px; left: -13px; cursor: nwse-resize; }
+.crop-corner.is-se { right: -13px; bottom: -13px; cursor: nwse-resize; }
+.crop-corner.is-ne { top: -13px; right: -13px; cursor: nesw-resize; }
+.crop-corner.is-sw { bottom: -13px; left: -13px; cursor: nesw-resize; }
+#crop-mirror[aria-pressed="true"] { color: var(--accent); background: var(--accent-subtle); border-color: var(--accent); }
+/* The words on a picture or a playing video (lib/sub-look.js), as libass draws them. */
+.sub-box { position: absolute; z-index: var(--z-raised); text-align: center; cursor: move; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: var(--radius-inner); }
+.sub-box:focus-visible, .sub-box.is-held { outline: 2px dashed var(--on-scrim); outline-offset: 4px; }
+@media (hover: hover) { .sub-box:hover { outline: 2px dashed var(--on-scrim); outline-offset: 4px; } }
+.sub-line { display: inline-block; max-width: 100%; }
+.sub-words { display: block; white-space: pre-line; text-wrap: balance; overflow-wrap: break-word; }
+.sub-box[data-back="outline"] .sub-words { -webkit-text-stroke: var(--thick) var(--edge); paint-order: stroke fill; }
+.sub-box[data-back="box"] .sub-line { margin: -0.3em; padding: 0.3em; max-width: calc(100% + 0.6em); background: oklch(0.17 0 0 / 0.69); }
+.sub-side { position: absolute; top: 50%; width: 20px; height: max(100%, 32px); translate: 0 -50%; opacity: 0; cursor: ew-resize; }
+.sub-side::before { content: ""; position: absolute; top: 50%; left: 7px; width: 6px; height: 24px; translate: 0 -50%; background: var(--on-scrim); border: 1px solid oklch(0.18 0.012 245 / 0.6); border-radius: 3px; }
+.sub-side.is-left { left: -17px; }
+.sub-side.is-right { right: -17px; }
+.sub-box:is(:focus-visible, .is-held) .sub-side, .burn .sub-side { opacity: 1; }
+@media (hover: hover) { .sub-box:hover .sub-side { opacity: 1; } }
+.sub-guide { position: absolute; z-index: var(--z-raised); width: 1px; background: var(--on-scrim); opacity: 0.7; pointer-events: none; }
+.look-controls { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 12px var(--space-2); align-items: start; }
+.look-controls .range { min-height: 32px; }
+.look-controls .segmented { --control: 36px; }
+.look-controls .segment > span { padding-inline: 2px; font-size: var(--text-sm); white-space: nowrap; }
+.look-controls .field:nth-child(3) { grid-column: 1; }
+.look-end { display: flex; flex-wrap: wrap; align-items: center; align-self: end; gap: 0 var(--space-1); }
+.swatches { display: flex; gap: var(--space-half); }
+.swatch { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; }
+.swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swatch span { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px oklch(0.2 0.01 245 / 0.35); }
+.swatch.is-own::before { content: ""; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(oklch(0.7 0.18 30), oklch(0.8 0.16 90), oklch(0.75 0.17 150), oklch(0.7 0.14 230), oklch(0.65 0.18 310), oklch(0.7 0.18 30)); box-shadow: inset 0 0 0 1px oklch(0.2 0.01 245 / 0.35); }
+.swatch:has(input:checked), .swatch.is-chosen { box-shadow: 0 0 0 2px var(--accent); }
+.swatch:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+
 /* Clip */
+#words { margin-bottom: var(--space-1); }
+.words-list { max-height: 188px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--border); border-radius: var(--radius); }
+.words-list li + li { border-top: 1px solid var(--border-subtle); }
+.words-list button { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: var(--space-1); width: 100%; min-height: 40px; padding: 6px 12px; font: inherit; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
+@media (hover: hover) { .words-list button:hover { background: var(--fill); } }
+.words-list button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.words-list button[aria-pressed="true"] { background: var(--accent-subtle); }
+.words-list time { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent); }
+.words-list span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.words-list mark { font-weight: 650; color: inherit; background: none; text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+/* Several parts: each with its number on the bar and a row under it. */
+.clip-others { position: absolute; inset: 4px calc(var(--end) / 2); pointer-events: none; }
+.clip-others i { position: absolute; top: 0; bottom: 0; display: grid; place-items: center; min-width: 4px; overflow: hidden; font-size: var(--text-sm); font-style: normal; font-weight: 700; color: var(--on-accent); background: color-mix(in oklch, var(--accent) 78%, transparent); border-radius: 3px; }
+.clip-others i.is-chosen { color: var(--text); background: none; text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface), 0 0 3px var(--surface); }
+#parts { margin-top: var(--space-1); }
+#parts-add { align-self: flex-start; }
+#parts-join { margin-top: var(--space-1); }
+.parts-list { margin: 0; padding: 0; list-style: none; }
+.parts-list li { display: flex; align-items: center; border-bottom: 1px solid var(--border-subtle); }
+.parts-list li.is-chosen { background: var(--accent-subtle); border-radius: var(--radius-inner); }
+.part { flex: 1; display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: var(--space-1); min-height: var(--control); padding: 0 var(--space-1); font: inherit; font-variant-numeric: tabular-nums; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-inner); cursor: pointer; }
+.part:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.part b { display: grid; place-items: center; width: 22px; height: 22px; font-size: var(--text-sm); color: var(--on-accent); background: var(--accent); border-radius: var(--radius-inner); }
+.part small { font-size: var(--text-sm); color: var(--text-muted); }
 #clip-chapters { margin-bottom: var(--space-1); }
 /* A video's chapters, each to be a file of its own. */
 .chapters-list { max-height: 188px; margin: 0; padding: 0 12px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
@@ -669,7 +772,7 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
   }
 }
 
-/* An MP3's title and artist, side by side where they fit. */
+/* An MP3's title and creator, side by side where they fit. */
 .mp3-details { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-1) var(--space-2); }
 .mp3-details > .hint, .mp3-details:has(#mp3-artist-field[hidden]) > .field { grid-column: 1 / -1; }
 
@@ -742,6 +845,9 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
 .queue-thumb { flex: none; width: 64px; height: 36px; object-fit: cover; background: var(--skeleton); border-radius: var(--radius-inner); outline: 1px solid var(--thumb-edge); outline-offset: -1px; }
 .queue-text { flex: 1; min-width: 0; }
 .queue-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button.queue-title { display: block; max-width: 100%; padding: 0; font: inherit; text-align: left; color: inherit; background: none; border: 0; border-radius: var(--radius-inner); cursor: pointer; }
+@media (hover: hover) { button.queue-title:hover { text-decoration: underline; text-underline-offset: 3px; } }
+button.queue-title:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .queue-meta { font-size: var(--text-sm); color: var(--text-muted); }
 .queue-list li.is-failed .queue-meta { color: var(--danger); }
 .queue-actions { display: flex; flex: none; }
@@ -752,9 +858,13 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
   .queue-list li.is-failed .queue-actions { width: 100%; justify-content: flex-end; }
 }
 
-/* "When everything is finished" (desktop), the last line of Up next. */
-.when-done { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.when-done .input { width: auto; font-size: var(--text-md); }
+/* "When everything is finished" (desktop), next to Pause: a sign, and what is chosen. */
+.when-done { padding: 0 12px; }
+.when-done .icon { width: 18px; height: 18px; }
+.when-done > span:empty { display: none; }
+.when-done.is-chosen { color: var(--accent); }
+.menu-title { padding: var(--space-half) 12px; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.menu-item > .icon { flex: none; width: 18px; height: 18px; color: var(--accent); }
 
 /* History */
 .history { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -763,7 +873,7 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
 /* Too narrow for the title and Cancel / "Remove 2 from list": the buttons go under it, on the right. */
 .history-head { flex-wrap: wrap; }
 .history-head .section-title { white-space: nowrap; }
-.history-head-actions { display: flex; margin: 0 calc(-1 * var(--space-1)) 0 auto; }
+.history-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; margin: 0 -12px 0 auto; } /* the last button's text ends where the search box does */
 .history-head .btn { color: var(--text-muted); }
 @media (hover: hover) { .history-head .btn:hover { color: var(--text); } }
 .history-empty { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding-block: var(--space-1); }
@@ -773,8 +883,8 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
 .history-first { display: grid; justify-items: center; gap: var(--space-1); }
 .history-first .icon { width: 32px; height: 32px; color: var(--text-muted); }
 .history-first h3 { margin: 0; font-size: var(--text-lg); font-weight: 650; }
-/* One row: thumbnail and name (a click opens the file), then folder, open and more as icons. When the list
-   is narrow (phones) the folder and open icons move into the "more" menu and long names get two lines. */
+/* One row: thumbnail and name (a click plays it here), then folder, open and more as icons. When the list
+   is narrow (phones) the folder and open icons move into the "more" menu. */
 .history-list { container: history / inline-size; }
 .history-list li {
   display: flex;
@@ -784,9 +894,11 @@ legend:has(> .help) { display: flex; align-items: center; gap: 4px; margin-botto
   border-top: 1px solid var(--border-subtle);
 }
 .history-list li:first-child, .history-day + li { border-top: 0; }
-/* A day's heading ("Today", "Yesterday"...) over its rows. */
-.history-list .history-day { padding: var(--space-half) 0 0; border-top: 0; }
-.history-day h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+/* A day's heading ("Today", "Yesterday"...) over its rows: 16 px under the picture or text (or the filters) above it, 12 px
+   over the first of its own. */
+.history-list .history-day { margin-top: var(--space-half); padding: 0; border-top: 0; }
+.history-list .history-day:first-child { margin-top: var(--space-1); }
+.history-day h3 { margin: 0; font-size: var(--text-sm); font-weight: 600; line-height: 16px; color: var(--text-secondary); }
 .history-main {
   flex: 1;
   display: flex;
@@ -806,9 +918,11 @@ button.history-main { cursor: pointer; }
 button.history-main[aria-disabled="true"] { cursor: default; } /* a missing file (its picture still selects) */
 @media (hover: hover) { button.history-main:hover:not([aria-disabled="true"]) { background: var(--fill); } }
 button.history-main:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
-/* A selected row (its picture was clicked): all of it tinted, a check over the picture. */
+/* A selected row (its picture was clicked): tinted as high as a hovered one, which leaves the headings of the days clear, a check over the
+   picture. */
 .history-list { user-select: none; -webkit-user-select: none; } /* Shift+click selects rows, not text */
-.history-list li.is-selected { margin-inline: calc(-1 * var(--space-1)); /* no margin above or below: the rows under it would move */ padding-inline: var(--space-1); background: var(--accent-subtle); border-top-color: transparent; border-radius: var(--radius); }
+.history-list li.is-selected { position: relative; isolation: isolate; }
+.history-list li.is-selected::before { content: ''; position: absolute; inset: var(--space-half) calc(-1 * var(--space-1)); z-index: -1; background: var(--accent-subtle); border-radius: var(--radius); }
 .history-main .history-thumb { position: relative; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .history-check { position: absolute; inset: 0; display: none; place-items: center; color: var(--on-scrim); background: var(--scrim); }
 .is-selected .history-check { display: grid; }
@@ -831,6 +945,7 @@ button.history-main:focus-visible { outline: 2px solid var(--focus); outline-off
 .history-head .history-sort { width: auto; padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 500; color: var(--text-muted); background-color: transparent; border-color: transparent; }
 @media (hover: hover) { .history-head .history-sort:hover { color: var(--text); background-color: var(--fill); border-color: transparent; } }
 .history-tools { display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-1); }
+.history-tools .input { font-size: var(--text-md); }
 .history-tools select { width: auto; }
 .badge-warn { color: var(--warning); background: var(--warning-subtle); margin-right: var(--space-1); }
 .btn-danger { font-weight: 600; color: var(--on-danger); background: var(--danger-fill); box-shadow: var(--shadow-sm); }
@@ -847,8 +962,48 @@ button.history-main:focus-visible { outline: 2px solid var(--focus); outline-off
 .player-stage { display: grid; place-items: center; height: min(475px, calc(100dvh - 216px)); overflow: hidden; background: var(--fill); border-radius: var(--radius); }
 .player-stage :is(video, img) { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
 .player-stage video:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius); }
+.player-stage { position: relative; }
+.player-pill { position: absolute; top: 12px; left: 12px; z-index: 2; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 6px 0 12px; font-size: var(--text-sm); font-weight: 600; color: var(--on-scrim); background: oklch(0.18 0.012 245 / 0.78); border-radius: var(--radius); animation: fade var(--dur) var(--ease-out); }
+.player-pill button { min-height: 28px; padding: 0 var(--space-1); font: inherit; color: inherit; background: oklch(0.985 0.003 245 / 0.18); border: 0; border-radius: var(--radius-inner); cursor: pointer; }
+.player-pill button:focus-visible { outline: 2px solid var(--on-scrim); outline-offset: 1px; }
+.player-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-left: auto; }
+.player-more .input { width: auto; font-size: var(--text-md); }
+.player-note { flex: 1; align-self: center; }
+/* Watching what is not downloaded yet: there is no file to open, and no next one. */
+.player.is-watch :is(#player-before, #player-after, #player-open, #player-gallery, #player-folder, #player-edit, .player-more) { display: none; }
+.player.is-watch .player-note[hidden] { display: block !important; }
+.menu.look-menu { width: min(380px, calc(100vw - 32px)); inset: auto; position-area: top; padding: 12px; overflow: visible; }
+.look-menu .segmented { --control: 32px; }
+.look-menu .hint { margin-bottom: var(--space-1); }
 .player-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: 12px; }
 
+/* A saved video that plays in its picture while the pointer rests on it. */
+.history-moving { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity var(--dur) var(--ease-out); }
+.history-moving.is-on { opacity: 1; }
+/* Wider dialogs: several names, an MP3's details, a code for the phone. */
+.dialog-wide { width: min(560px, calc(100vw - 48px)); }
+.dialog-wide form { display: flex; flex-direction: column; gap: var(--space-1); }
+.pair-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); }
+.names-list { max-height: min(264px, 40dvh); margin-top: var(--space-1); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; border: 1px solid var(--border); border-radius: var(--radius); }
+.names-list:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.names-list li { display: grid; padding: 7px 12px; }
+.names-list li + li { border-top: 1px solid var(--divider); }
+.names-list :is(s, b) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.names-list s { font-size: var(--text-sm); color: var(--text-muted); }
+.names-list b { font-weight: 600; }
+.mp3-edit { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: var(--space-3); margin-top: var(--space-1); }
+.mp3-cover { display: flex; flex-direction: column; gap: var(--space-1); }
+.mp3-picture { display: grid; place-items: center; width: 168px; height: 168px; overflow: hidden; color: var(--text-muted); background: var(--skeleton); border-radius: var(--radius); outline: 1px solid var(--thumb-edge); outline-offset: -1px; }
+.mp3-picture img { width: 100%; height: 100%; object-fit: cover; }
+.mp3-picture .icon { width: 40px; height: 40px; }
+.mp3-fields { display: flex; flex-direction: column; gap: 12px; }
+.phone-share { display: grid; grid-template-columns: 212px minmax(0, 1fr); align-items: center; gap: var(--space-3); margin-block: var(--space-1); }
+.phone-code { width: 212px; height: 212px; overflow: hidden; background: oklch(0.985 0.002 245); border: 1px solid var(--border); border-radius: var(--radius); }
+.phone-code path { fill: oklch(0.17 0.01 245); }
+.phone-state { margin-top: 14px; font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.phone-state.is-done { color: var(--success); }
+.steps { display: grid; gap: var(--space-1); margin: 0; padding-left: 20px; list-style: decimal; }
+.settings-panel .steps { font-size: var(--text-sm); color: var(--text-secondary); gap: var(--space-half); }
 /* History lock */
 .unlock-row { display: flex; gap: var(--space-1); }
 .unlock-row .input { flex: 1; min-width: 0; max-width: 200px; }
@@ -924,36 +1079,164 @@ button.history-main:focus-visible { outline: 2px solid var(--focus); outline-off
 @media (hover: hover) { .menu-item:hover:not(:disabled) { background: var(--fill); } }
 .menu-item:disabled { color: var(--text-disabled); cursor: not-allowed; }
 .menu-item:active:not(:disabled) { background: var(--fill-hover); }
-#menu-delete:focus-visible { background: var(--danger-subtle); }
-@media (hover: hover) { #menu-delete:hover:not(:disabled) { background: var(--danger-subtle); } }
-#menu-delete { color: var(--danger); }
+:is(#menu-delete, #many-delete):focus-visible { background: var(--danger-subtle); }
+@media (hover: hover) { :is(#menu-delete, #many-delete):hover:not(:disabled) { background: var(--danger-subtle); } }
+:is(#menu-delete, #many-delete) { color: var(--danger); }
 @media (prefers-reduced-motion: reduce) {
   .menu:popover-open { animation-name: fade; }
 }
-.history-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; }
+.history-title { display: block; margin-block: -4px -1px; padding-block: 4px 1px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 550; } /* padding: Arabic vowel signs reach above and below the line */
 /* "MP4 1080p · 45.8 MB · Today, 8:19 PM": each part on one line, lines break between parts. Each dot sits in the
    gap before its part and is clipped when that part starts a line, so no line ends or starts with a dot. */
 .history-meta { display: flex; flex-wrap: wrap; column-gap: 12px; overflow: hidden; font-size: var(--text-sm); color: var(--text-muted); }
 .history-meta > span { position: relative; white-space: nowrap; }
 .history-meta > span:not(:first-child, .badge + span)::before { content: "\00b7"; position: absolute; left: -6px; transform: translateX(-50%); }
-.history-meta > .badge-warn { margin-right: -4px; } /* 8px to the part after it, as before */
+.history-meta > .badge-warn { align-self: center; margin-right: -6px; padding: 0 4px; font-size: 11px; line-height: 15px; } /* smaller than the details it stands with */
 .history-actions { display: flex; flex: none; }
 .history-actions .btn-icon { color: var(--text-secondary); }
 .history-actions .btn-icon:disabled { color: var(--text-disabled); } /* a missing file */
 .history-actions .btn-icon .icon { width: 18px; height: 18px; }
 @container history (max-width: 530px) {
   .history-time { display: none; }
+  /* Every row alike and equally high: the name, one line for what it is and one for its site, size and date (a missing file: the
+     badge in the end). */
+  .history-list:not(.is-pictures) .history-meta { display: grid; grid-template-columns: minmax(0, max-content) repeat(2, max-content) 1fr; }
+  .history-list:not(.is-pictures) :is(.m-site, .m-kind > :last-child) { overflow: hidden; text-overflow: ellipsis; }
+  /* "MP4" goes to a second line, which is hidden, where the rest needs the room: "Sharpened CRF 20 (1080p), no music". */
+  .history-list:not(.is-pictures) .m-kind { grid-area: 1 / 1 / 2 / -1; display: flex; flex-wrap: wrap-reverse; align-content: flex-end; column-gap: 0.25em; height: 1.5em; overflow: hidden; }
+  .history-list:not(.is-pictures) .badge-warn { order: 1; margin-right: 0; }
 }
 @container history (max-width: 460px) {
   .history-inline { display: none; }
-  .history-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+  .history-list:not(.is-pictures) li { gap: var(--space-half); }
   /* Resume and Remove (an unfinished download) keep their words, on their own line. */
   .history-list li.is-pending { flex-wrap: wrap; }
-  .is-pending .history-actions { width: 100%; justify-content: flex-end; }
+  .is-pending .history-actions { width: calc(100% + 12px); justify-content: flex-end; margin-right: -12px; }
 }
 
 @media (max-width: 520px) {
   .preview { grid-template-columns: 96px 1fr; }
   .preview:has(.preview-actions:not([hidden])) { grid-template-columns: 96px 1fr auto; }
   .preview-actions .is-folder { display: none; } /* the text needs the room */
+}
+
+/* "Started with your last choices" at the end of the link's label row (Settings > Download as soon as a link is pasted). */
+.started { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: var(--text-sm); font-weight: 600; color: var(--success); }
+
+/* A live stream's "LIVE" where a video has its length. */
+.preview-meta .is-live { padding: 0 6px; margin-left: var(--space-1); font-size: 12px; font-weight: 700; line-height: 18px; color: var(--on-danger); background: var(--danger-fill); border-radius: var(--radius-inner); }
+.preview-meta span:first-child:not(:empty) + span.is-live:not(:empty)::before { content: none; }
+
+/* Format > Subtitles: languages in as many columns as fit; a long list scrolls. */
+.sub-files { display: flex; flex-direction: column; gap: 12px; }
+.sub-files[hidden] { display: none; }
+.sub-langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: var(--space-2); max-height: 176px; overflow: auto; }
+.sub-langs .check span { overflow-wrap: anywhere; }
+.sub-more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.sub-more > .hint { flex: 1 1 200px; }
+#text-copy { align-self: flex-start; }
+/* Plain text to change and copy. */
+.text-edit { display: block; min-height: 260px; padding: 10px 12px; font-size: var(--text-md); line-height: 1.5; resize: vertical; }
+
+/* Settings: the sites one can sign in to. */
+.sites li { display: flex; align-items: center; gap: var(--space-1); min-height: 56px; }
+.sites li + li { border-top: 1px solid var(--divider); }
+.site-text { display: grid; flex: 1; min-width: 0; }
+.site-name { font-weight: 550; overflow-wrap: anywhere; }
+.site-state { font-size: var(--text-sm); color: var(--text-muted); }
+.site-state.is-in { font-weight: 600; color: var(--success); }
+#site-form { width: 100%; }
+#hotkey-keys { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-half); }
+
+/* Recording: like Up next, with room for Stop and save under a long name. */
+.recordings.panel { flex: none; padding-block: var(--space-2); }
+.recording .queue-meta { font-variant-numeric: tabular-nums; }
+@container queue (max-width: 480px) {
+  .queue-list li.recording { flex-wrap: wrap; row-gap: 0; }
+  .queue-list li.recording .queue-actions { width: 100%; justify-content: flex-end; }
+}
+
+/* A photo's button to see it large, over its corner (it is not in the label: that one picks). */
+.slides-grid li { position: relative; }
+.slide-large { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; color: var(--on-scrim); background: none; border: 0; cursor: pointer; }
+.slide-large .icon { width: 22px; height: 22px; padding: 4px; background: var(--scrim); border-radius: var(--radius-inner); }
+.slide-large:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--radius-inner); }
+.slide-view .player-stage { height: min(640px, calc(100dvh - 200px)); }
+.slide-view .check { margin-left: auto; }
+
+/* Cutting a clip in the player: what is set so far on a line as long as the video, then its buttons. */
+.player.can-cut .player-stage { height: min(475px, calc(100dvh - 292px)); }
+.player-cut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); margin-top: 12px; }
+.player-cut[hidden] { display: none; }
+.player-track { position: relative; flex: 0 0 100%; height: 6px; background: var(--fill-hover); border-radius: 3px; }
+.player-track i { position: absolute; top: 0; bottom: 0; min-width: 3px; background: var(--accent); border-radius: 3px; }
+.player-times { margin-inline: var(--space-half); font-weight: 600; font-variant-numeric: tabular-nums; }
+#player-picture { margin-left: auto; }
+
+/* "Join 3 into one video": the files in their order. */
+.join-list { max-height: 40dvh; margin: 0; padding-left: 28px; overflow: auto; border-block: 1px solid var(--divider); }
+.join-list li { padding-left: var(--space-half); }
+.join-list li::marker { color: var(--text-muted); }
+.join-list li > * { vertical-align: middle; }
+.join-name { display: inline-block; width: calc(100% - 2 * var(--control)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* Recent downloads as a list or as pictures. */
+.view-switch { display: flex; align-self: center; margin-right: var(--space-half); padding: 2px; background: var(--fill); border-radius: var(--radius); }
+.view-switch[hidden] { display: none; }
+.view-switch label { position: relative; }
+.view-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.view-switch span { display: grid; place-items: center; width: 36px; height: 32px; color: var(--text-muted); border-radius: 6px; }
+.view-switch input:checked + span { color: var(--text); background: var(--raised); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); }
+.view-switch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 1px; }
+@media (hover: hover) { .view-switch label:hover span { color: var(--text); } }
+.history-length { display: none; }
+.is-pictures { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; align-items: start; }
+.history-list.is-pictures li { position: relative; display: block; padding: 0; border: 0; border-radius: var(--radius); }
+.history-list.is-pictures .history-day { grid-column: 1 / -1; }
+.is-pictures .history-main { display: block; width: calc(100% + 8px); padding-bottom: 6px; }
+.is-pictures .history-thumb { display: grid; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--radius); }
+.is-pictures .history-thumb img { position: absolute; inset: 0; }
+.is-pictures .history-thumb > .icon { width: 32px; height: 32px; }
+.is-pictures .history-text { display: block; margin-top: 6px; }
+.is-pictures .history-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
+.is-pictures :is(.m-kind, .history-meta > :last-child:not(.m-state, .badge)) { display: none; }
+.is-pictures .history-length { position: absolute; right: 6px; bottom: 6px; z-index: var(--z-raised); display: block; padding: 0 6px; font-size: 12px; font-weight: 600; line-height: 20px; color: var(--on-scrim); background: var(--scrim); border-radius: var(--radius-inner); font-variant-numeric: tabular-nums; }
+.is-pictures .history-actions { position: absolute; top: 4px; right: 4px; width: auto; }
+.is-pictures .history-inline { display: none; }
+.is-pictures .history-actions .btn-icon { min-width: 32px; min-height: 32px; padding: 0; color: var(--on-scrim); background: var(--scrim); }
+.is-pictures .is-pending .history-actions { position: static; justify-content: flex-start; }
+.history-list.is-pictures li.is-selected { box-shadow: 0 0 0 4px var(--accent-subtle); }
+.history-list.is-pictures li.is-selected::before { content: none; }
+@media (hover: hover) {
+  .is-pictures li:not(:hover, :focus-within) .history-actions .btn-icon { opacity: 0; }
+}
+
+/* Windows contrast themes: the browser drops every background color there, so what those say gets the theme's own
+   highlight color: the picked option, switches, progress, selected rows, the menu item in focus, a clip's part. */
+@media (forced-colors: active) {
+  .segment > span { forced-color-adjust: none; color: CanvasText; }
+  .segment input:checked + span, .segment input:checked + span .q-size { color: HighlightText; background: Highlight; box-shadow: none; }
+  .segment input:not(:checked) + span .q-size { color: CanvasText; }
+  .segment input:disabled + span { color: GrayText; }
+  .segment input:focus-visible + span { outline-color: CanvasText; outline-offset: 2px; }
+  .switch input { forced-color-adjust: none; background: Canvas; box-shadow: 0 0 0 1px ButtonText; }
+  .switch input::before { background: ButtonText; }
+  .switch input:checked { background: Highlight; box-shadow: 0 0 0 1px Highlight; }
+  .switch input:checked::before { background: HighlightText; }
+  .switch input:disabled { background: Canvas; box-shadow: 0 0 0 1px GrayText; }
+  .switch input:disabled::before { background: GrayText; }
+  .theme-mini { forced-color-adjust: none; }
+  .bar { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .bar-fill { background: Highlight; }
+  .history-list li.is-selected { outline: 2px solid Highlight; outline-offset: -2px; }
+  .menu-item:focus-visible { outline: 2px solid Highlight; outline-offset: -2px; }
+  .clip-part::before, .clip-part::after { forced-color-adjust: none; background: Canvas; opacity: 0.8; }
+  .clip-bar input::-webkit-slider-thumb { forced-color-adjust: none; background-color: Highlight; }
+  .view-switch span { forced-color-adjust: none; color: CanvasText; }
+  .view-switch input:checked + span { color: HighlightText; background: Highlight; box-shadow: none; }
+  .player-track { forced-color-adjust: none; background: Canvas; box-shadow: inset 0 0 0 1px CanvasText; }
+  .player-track i { background: Highlight; }
+  .stage, .clip-others, .swatch, .phone-code, .player-pill { forced-color-adjust: none; }
+  .when-done.is-chosen, .words-list button[aria-pressed="true"], #crop-mirror[aria-pressed="true"] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .parts-list li.is-chosen { outline: 2px solid Highlight; outline-offset: -2px; }
 }

@@ -1,7 +1,7 @@
 {
   "name": "video-saver",
   "productName": "Media Saver",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Download videos, photos and sounds from YouTube, TikTok and other sites",
   "license": "GPL-3.0-or-later",
   "main": "main/main.js",
@@ -84,6 +84,14 @@
     "nsis": {
       "artifactName": "Media-Saver-Setup-${version}.${ext}"
     },
+    "protocols": [
+      {
+        "name": "Media Saver link",
+        "schemes": [
+          "media-saver"
+        ]
+      }
+    ],
     "mac": {
       "target": "dmg",
       "category": "public.app-category.utilities",

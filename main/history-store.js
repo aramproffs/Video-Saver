@@ -3,11 +3,15 @@ const path = require('path');
 const crypto = require('crypto');
 const settings = require('./settings');
 const lock = require('./history-lock');
+const { isGone } = require('./reach');
+const { sanitize, bare } = require('../downloader/filename');
 
-// History entries: { id, status, url, videoId, title, opts, dir, marker, own, file, format, quality, platform, date }.
+// History entries: { id, status, url, videoId, title, opts, dir, marker, own, file, format, quality, platform, date,
+// renamed: its name here when that was changed while its file was missing }.
 // status: 'downloading' | 'paused' | 'interrupted' | 'failed' | 'done'.
 const LIMIT = 500;
 const all = () => settings.get().history;
+const there = (file) => !isGone(file) && fs.existsSync(file);
 // What was saved before those, only as much as a list needs to mark a video "Downloaded" (downloaded()).
 const OLDER = 1000;
 const older = () => (Array.isArray(settings.get().older) ? settings.get().older : []);
@@ -15,7 +19,7 @@ const known = () => [...all(), ...older()];
 // The newest 500; an unfinished download (Resume, its partial files) stays however many came after it.
 function write(list) {
   const cut = list.filter((h, i) => i >= LIMIT && h.status === 'done' && h.videoId && h.file && !h.opts?.clip);
-  const kept = cut.map(({ videoId, file, uri, format, date, opts }) => ({ status: 'done', videoId, file, uri, format, date, opts: { version: opts?.version, quality: opts?.quality } }));
+  const kept = cut.map(({ videoId, file, uri, format, date, opts }) => ({ status: 'done', videoId, file, uri, format, date, opts: { version: opts?.version, quality: opts?.quality, speed: opts?.speed, mute: opts?.mute, music: opts?.music, look: opts?.look, lang: opts?.lang } }));
   settings.save({
     history: list.filter((h, i) => i < LIMIT || h.status !== 'done'),
     ...(kept.length && { older: [...kept, ...older().filter((o) => !kept.some((k) => k.file === o.file))].slice(0, OLDER) }),
@@ -39,10 +43,10 @@ function list() {
     .filter((h) => !['downloading', 'failed'].includes(h.status))
     .sort((a, b) => (b.date || 0) - (a.date || 0))
     .map((h) => {
-      const exists = h.status === 'done' && !!h.file && fs.existsSync(h.file);
+      const exists = h.status === 'done' && !!h.file && there(h.file);
       // A folder of slideshow images keeps the size saved when it finished.
       const size = !exists ? 0 : h.format === 'slideshow' ? h.size || 0 : fs.statSync(h.file).size;
-      return { ...h, name: h.file ? path.basename(h.file) : h.title || h.url, missing: h.status === 'done' && !exists, size };
+      return { ...h, name: h.renamed || (h.file ? path.basename(h.file) : h.title || h.url), missing: h.status === 'done' && !exists, size };
     });
 }
 
@@ -64,18 +68,33 @@ function update(id, patch) {
 // Changes an entry where it is (no move to the top), for example after a rename.
 const patch = (id, changes) => write(all().map((h) => (h.id === id ? { ...h, ...changes } : h)));
 
+// A missing file's new name: only in the list. `file` keeps the old one, by which it can be found again.
+function renameMissing(id, wanted) {
+  const { file, format } = find(id);
+  const ext = format === 'slideshow' ? '' : path.extname(file);
+  const base = bare(sanitize(wanted), ext.slice(1));
+  if (!base) throw new Error('Enter a file name.');
+  patch(id, { renamed: base + ext });
+}
+
 const remove = (id) => write(all().filter((h) => h.id !== id));
 // Removing one row from the list keeps it (in memory, with its place) so "Undo" can put it back there: not at
 // the end, where a download finishing meanwhile in a full history would push it out again.
-let removed = null;
+// Several, one soon after the other, are put back together (UNDO: how long the page offers it). Returns how many they are.
+const UNDO = 8000;
+let removed = [];
+let removedAt = 0;
 const removeWithUndo = (id) => {
   const index = all().findIndex((h) => h.id === id);
-  removed = index < 0 ? null : { entry: all()[index], index };
+  if (Date.now() - removedAt > UNDO) removed = [];
+  removedAt = Date.now();
+  if (index >= 0) removed.push({ entry: all()[index], index });
   remove(id);
+  return removed.length;
 };
 const undoRemove = () => {
-  if (removed) write([...all().slice(0, removed.index), removed.entry, ...all().slice(removed.index)]);
-  removed = null;
+  for (const { entry, index } of removed.reverse()) write([...all().slice(0, index), entry, ...all().slice(index)]); // the last one first: each to its place
+  removed = [];
 };
 // Clear keeps what it removed (in memory) so "Undo" can put it back. Unfinished downloads (running, paused,
 // interrupted) stay, with their partial files and Resume. ids: only those finished entries (the selected rows);
@@ -97,17 +116,22 @@ const undoClear = () => {
   cleared = [];
 };
 // Entries an Undo may still put back (their thumbnails must stay).
-const undoable = () => [...(removed ? [removed.entry] : []), ...cleared];
+const undoable = () => [...removed.map((r) => r.entry), ...cleared];
 const hasFile = (file) => all().some((h) => h.file === file);
+
+// What makes a copy another file than the video as it is: its speed, without sound or music, a part of the picture, a language.
+const editsOf = (o, format) => JSON.stringify(/^mp[34]$/.test(format) ? [Number(o?.speed) || 1, !!o?.music, o?.lang || '', ...(format === 'mp4' ? [!!o?.mute, o?.look || null] : [])] : 0);
 
 // Earlier downloads of these videos in this format whose file still exists: [{ videoId, name, date }]. pick (an MP4's
 // quality or TikTok version): only those saved in it count (entries without a saved quality always do). A clip is not
-// the video.
-function downloaded(videoIds, format, pick) {
+// the video, nor is a copy made with other options than opts (editsOf). format 'post': a photo post saved as its images (an
+// 'image' may also be a video's thumbnail).
+function downloaded(videoIds, format, pick, opts) {
   const wanted = new Set(videoIds);
-  const same = (h) => !h.opts?.clip && (!pick || [undefined, '', pick].includes(h.opts?.version || h.opts?.quality));
+  const saved = (h) => (format === 'post' ? h.format === 'slideshow' || (h.format === 'image' && !!h.opts?.slideshow) : (h.format || 'mp4') === format);
+  const same = (h) => !h.opts?.clip && editsOf(h.opts, format) === editsOf(opts, format) && (!pick || [undefined, '', pick].includes(h.opts?.version || h.opts?.quality));
   return known()
-    .filter((h) => h.status === 'done' && wanted.has(h.videoId) && (h.format || 'mp4') === format && same(h) && fs.existsSync(h.file))
+    .filter((h) => h.status === 'done' && wanted.has(h.videoId) && saved(h) && same(h) && there(h.file))
     // A locked history does not reveal file names or dates.
     .map((h) => (lock.isLocked() ? { videoId: h.videoId } : { videoId: h.videoId, name: path.basename(h.file), date: h.date }));
 }
@@ -137,8 +161,8 @@ function merge(entries, more) {
 function savedCopy(videoId) {
   if (!videoId || lock.isLocked()) return null;
   const copies = all().filter((h) => h.status === 'done' && h.videoId === videoId && h.file && !h.opts?.clip && !h.opts?.channelImage);
-  const h = copies.sort((a, b) => (b.date || 0) - (a.date || 0)).find((x) => fs.existsSync(x.file));
+  const h = copies.sort((a, b) => (b.date || 0) - (a.date || 0)).find((x) => there(x.file));
   return h ? { file: h.file, date: h.date, format: h.format || 'mp4', quality: h.quality || '' } : null;
 }
 
-module.exports = { merge, savedCopy, migrate, all, known, list, find, add, update, patch, remove, removeWithUndo, undoRemove, clear, undoClear, undoable, hasFile, downloaded };
+module.exports = { merge, savedCopy, migrate, all, known, list, find, add, update, patch, renameMissing, remove, removeWithUndo, undoRemove, clear, undoClear, undoable, hasFile, downloaded };

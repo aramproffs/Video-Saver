@@ -1,6 +1,6 @@
 import { $, h, icons, reveal } from '../lib/dom.js';
 import { formatDuration } from '../lib/time.js';
-import { openFile } from '../lib/open-file.js';
+import { openFile, showFile } from '../lib/open-file.js';
 
 const root = $('preview');
 const thumb = $('thumb');
@@ -10,7 +10,7 @@ const duration = $('preview-duration');
 
 thumb.addEventListener('error', () => (thumb.hidden = true));
 
-// A link that takes longer than this gets a line that says it is still being read, with Cancel.
+// A link that takes longer than this gets a line that says it is still being read.
 const SLOW = 8000;
 const reading = $('reading');
 let slow;
@@ -19,7 +19,11 @@ function setReading(on) {
   reading.hidden = true;
   if (on) slow = setTimeout(() => reveal(reading), SLOW);
 }
-export const init = ({ onCancel }) => $('reading-cancel').addEventListener('click', onCancel);
+// onWatch(): its picture was pressed, to watch it here (desktop).
+const watch = $('thumb-play');
+export function init({ onWatch }) {
+  watch.addEventListener('click', onWatch);
+}
 
 export function showSkeleton() {
   root.classList.add('is-loading');
@@ -29,6 +33,7 @@ export function showSkeleton() {
   channel.textContent = '';
   duration.textContent = '';
   thumb.removeAttribute('src');
+  watch.hidden = true;
   setSaved(null);
   setReading(true);
   reveal(root);
@@ -66,7 +71,7 @@ function savedText({ date, format, quality }) {
   const year = d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' };
   const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
   const when = !date ? '' : days < 1 ? ` today at ${time}` : days === 1 ? ` yesterday at ${time}` : ` on ${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...year })}`;
-  const how = format === 'mp3' ? 'as MP3' : format === 'image' ? 'as a picture' : format === 'slideshow' ? `as ${quality}` : !quality || /^(Sharpened )?(slideshow|story|photo|post)$/i.test(quality) ? 'as a video' : `in ${quality}`;
+  const how = format === 'mp3' ? 'as MP3' : format === 'subs' ? 'as subtitles' : format === 'image' ? 'as a picture' : format === 'slideshow' ? `as ${quality}` : !quality || /^(Sharpened )?(slideshow|story|photo|post)$/i.test(quality) ? 'as a video' : `in ${quality}`;
   return `Saved${when} ${how}`;
 }
 const saved = $('preview-saved');
@@ -77,7 +82,7 @@ export function setSaved(copy) {
   saved.innerHTML = icons.check;
   saved.append(h('span', { textContent: savedText(copy) }));
   const button = (icon, label, onclick) => h('button', { className: `btn btn-ghost btn-icon is-${icon}`, type: 'button', innerHTML: icons[icon], ariaLabel: `${label} (saved before)`, title: label, onclick });
-  savedActions.replaceChildren(button('folder', 'Show in folder', () => window.api.showFile(copy.file)), button('open', 'Open', () => openFile(copy.file)));
+  savedActions.replaceChildren(button('folder', 'Show in folder', () => showFile(copy.file)), button('open', 'Open', () => openFile(copy.file)));
 }
 
 // Channels and profiles show their round profile picture (`avatar`) instead of a video thumbnail.
@@ -88,11 +93,20 @@ export function show(info) {
   const src = info.avatar || info.thumbnail;
   root.classList.toggle('is-account', !!info.avatar);
   thumb.hidden = !src;
+  watch.hidden = document.documentElement.dataset.platform === 'android' || !(info.watch || (info.kind === 'file' && info.media !== 'image'));
   if (src) thumb.src = src;
   title.textContent = info.title;
   channel.textContent = info.channel;
-  duration.textContent = lengthOf(info);
+  duration.textContent = info.live ? 'LIVE' : lengthOf(info);
+  duration.classList.toggle('is-live', !!info.live);
   reveal(root);
+}
+
+// A list made here gets its picture once its first row was read (own-list.js).
+export function setThumb(src) {
+  if (!thumb.hidden || !src) return;
+  thumb.src = src;
+  thumb.hidden = false;
 }
 
 export function hide() {

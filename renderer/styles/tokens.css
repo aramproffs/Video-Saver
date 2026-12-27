@@ -16,6 +16,7 @@
   --radius: 8px;
   --radius-lg: 12px;
   --control: 44px;
+  --control-small: 32px; /* beside or under the main ones: More options, filters, the player's buttons */
   --panel-pad: var(--space-3); /* inside the two panels (new download, Recent downloads) */
 
   --dur: 160ms;

@@ -10,13 +10,40 @@ const cookies = path.join(app.getPath('userData'), 'cookies.txt'); // sign-in co
 const ffmpeg = require('ffmpeg-static').replace('app.asar', 'app.asar.unpacked');
 
 let ready;
+let full = false; // no disk space for the copy
 let updating = null;
 let target = ''; // the channel `updating` goes to
 let swapping = Promise.resolve(); // while a new yt-dlp takes the old one's place
 let runs = 0; // yt-dlp processes running (each reads its own file while it runs)
 let onIdle = null; // what waits for the last of them to end (renew)
 
-const versionOf = (file) => new Promise((resolve) => execFile(file, ['--ignore-config', '--version'], { timeout: 20000, windowsHide: true }, (e, out) => resolve(e ? '' : String(out).trim())));
+// Windows: yt-dlp unpacks itself (about 29 MB) into the temp folder and removes that when it ends, but not when it is killed (a
+// cancel, or the app closing). So each one gets a temp folder of its own, which goes after it; what a closed app left goes at the
+// next start. { env, done() }.
+const temp = path.join(path.dirname(ytdlp), 'temp');
+const mine = `${process.pid}-`;
+const drop = (dir) => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }, () => {});
+if (process.platform === 'win32') fs.readdir(temp, (_e, names = []) => names.filter((n) => !n.startsWith(mine)).forEach((n) => drop(path.join(temp, n))));
+let temps = 0;
+function ownTemp() {
+  const dir = path.join(temp, `${mine}${++temps}`);
+  try {
+    if (process.platform !== 'win32') throw new Error('not needed');
+    fs.mkdirSync(dir, { recursive: true });
+    return { env: { ...process.env, TEMP: dir, TMP: dir }, done: () => drop(dir) };
+  } catch {
+    return { env: process.env, done() {} }; // the system's
+  }
+}
+
+// Runs a yt-dlp outside the download runner: { ok, out, err }.
+const exec = (file, args, timeout) =>
+  new Promise((resolve) => {
+    const { env, done } = ownTemp();
+    execFile(file, args, { timeout, windowsHide: true, env }, (e, out, err) => (done(), resolve({ ok: !e, out: String(out), err: String(err) })));
+  });
+
+const versionOf = (file) => exec(file, ['--ignore-config', '--version'], 20000).then((r) => (r.ok ? r.out.trim() : ''));
 
 // After an app update: whether the yt-dlp in use is older than the one this version brings (or does not run). Asked once
 // per app version, which is noted next to it.
@@ -40,8 +67,9 @@ function prepare() {
       if (process.platform === 'darwin') await new Promise((resolve) => execFile('/usr/bin/xattr', ['-d', 'com.apple.quarantine', part], resolve));
       await fs.promises.rename(part, ytdlp);
     }
+    full = false;
     await fs.promises.writeFile(stamp, app.getVersion()).catch(() => {});
-  })().catch(() => (ready = undefined)); // the next run tries again
+  })().catch((e) => ((full = e.code === 'ENOSPC'), (ready = undefined))); // the next run tries again
   return ready;
 }
 
@@ -67,9 +95,9 @@ async function renew(channel) {
   try {
     await fs.promises.copyFile(ytdlp, copy);
     await fs.promises.chmod(copy, 0o755);
-    const out = await new Promise((resolve) => execFile(copy, ['--ignore-config', '--update-to', `${channel}@latest`], { timeout: 900000, windowsHide: true }, (e, text) => resolve(e ? null : String(text))));
-    if (out == null) return false;
-    if (/is up to date/i.test(out)) return true;
+    const r = await exec(copy, ['--ignore-config', '--update-to', `${channel}@latest`], 900000);
+    if (!r.ok) return false;
+    if (/is up to date/i.test(r.out)) return true;
     await new Promise((resolve, reject) => {
       const swap = () => (swapping = takePlace(copy)).then(resolve, reject);
       if (runs) onIdle = swap; // at once when the last one ends, before a list's next download starts
@@ -114,9 +142,6 @@ const running = (child) => {
 const version = () => Promise.all([prepare(), idle()]).then(() => versionOf(ytdlp));
 
 // Runs yt-dlp outside the download runner (no link involved): { ok, err }.
-const call = (args) =>
-  Promise.all([prepare(), idle()]).then(
-    () => new Promise((resolve) => execFile(ytdlp, ['--ignore-config', ...args], { timeout: 60000, windowsHide: true }, (e, _out, err) => resolve({ ok: !e, err: String(err) })))
-  );
+const call = (args) => Promise.all([prepare(), idle()]).then(() => exec(ytdlp, ['--ignore-config', ...args], 60000));
 
-module.exports = { ytdlp, ffmpeg, cookies, prepare, update, idle, running, version, call };
+module.exports = { ytdlp, ffmpeg, cookies, ownTemp, exec, noSpace: () => full, prepare, update, idle, running, version, call };

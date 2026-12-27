@@ -1,10 +1,14 @@
 import { $, h } from '../lib/dom.js';
-import { formatDuration } from '../lib/time.js';
+import { formatDuration, formatTenths } from '../lib/time.js';
+import { videoPicture } from '../lib/video-picture.js';
+import { timeMarks } from '../lib/time-marks.js';
+import * as crop from './crop-option.js';
 
 // More options > Download a clip: the video as a bar whose two ends are dragged to the clip's start and end (range
 // inputs, so the arrow keys move them too). Along it lie the video's frames: a file on this device's own, read by ffmpeg
 // (window.api.frameAt), or those the site keeps for its seek bar (YouTube: info.frames, downloader/storyboard.js); without
-// either the bar is plain. While an end moves, the frame at that moment shows above it. clip-inputs.js has the times.
+// either the bar is plain. While an end moves, the frame at that moment shows above it. Over the bar the picture at the end
+// that was moved last shows large (lib/video-picture.js), where one can be read. clip-inputs.js has the times.
 const bar = $('clip-bar');
 const strip = $('clip-frames');
 const part = $('clip-part');
@@ -13,6 +17,10 @@ const from = $('clip-from');
 const to = $('clip-to');
 const peek = $('clip-peek');
 const peekFrame = $('clip-peek-frame');
+const stage = $('clip-stage');
+const picture = videoPicture(stage);
+const marks = $('clip-marks');
+const mark = timeMarks(marks);
 const HEIGHT = 40; // of the strip (components.css)
 const PEEK = 90; // of the frame above an end
 let video = null; // { max, step, url: a file's link, frames: a site's, ratio: a frame's width by its height, cells }
@@ -33,10 +41,13 @@ export function init(moved) {
     for (const type of ['blur', 'pointerup', 'pointercancel']) end.addEventListener(type, () => (held = false, (peek.hidden = true)));
   }
   new ResizeObserver(() => fill()).observe(bar);
+  crop.onLook(() => picture.setLook(crop.get()));
 }
 
 // Seconds between two places of an end: tenths for a short video, where a second is a big step.
 export const stepOf = (seconds) => (seconds < 30 ? 0.1 : 1);
+// The bar's far end for a video of that length.
+export const lastOf = (seconds) => (stepOf(seconds) < 1 ? Math.floor(seconds * 10) / 10 : Math.round(seconds));
 
 // info: what the page shows of the video; hidden without a length.
 export function show(seconds, info) {
@@ -47,11 +58,16 @@ export function show(seconds, info) {
   peekFrame.replaceChildren();
   peek.hidden = true;
   const step = stepOf(seconds);
-  const max = step < 1 ? Math.floor(seconds * 10) / 10 : Math.round(seconds);
+  const max = lastOf(seconds);
   const file = info?.kind === 'file' && info.media === 'video' ? info.url : '';
   const frames = info?.frames || null;
   const ratio = file ? info.ratio || 16 / 9 : frames ? frames.w / frames.h : 0;
-  video = max > step ? { max, step, url: file, frames, ratio, cells: 0 } : null;
+  const pictures = !!file || !!info?.watch; // whether the picture at any moment can be read
+  video = max > step ? { max, step, url: file, frames, ratio, cells: 0, pictures, info } : null;
+  wanted = null;
+  stage.hidden = true;
+  picture.clear();
+  mark(video ? max : 0);
   if (!video) return;
   // Where the video's chapters begin.
   for (const { start } of info?.chapters || []) {
@@ -65,16 +81,41 @@ export function show(seconds, info) {
 }
 
 export function setHidden(hidden) {
-  bar.hidden = hidden || !video;
+  bar.hidden = marks.hidden = hidden || !video;
+  stage.hidden = bar.hidden || !video.pictures;
   fill();
+  if (!stage.hidden) showPicture(from);
+}
+
+// The picture at an end, large: one at a time; moved on meanwhile, only the last place is read next.
+let wanted = null; // the end whose picture is wanted
+let showing = false;
+async function showPicture(end) {
+  if (stage.hidden) return;
+  wanted = end;
+  $('clip-stage-time').textContent = `${end === from ? 'Start' : 'End'} ${formatTenths(Number(end.value))}`;
+  if (showing) return;
+  showing = true;
+  while (wanted) {
+    const mine = video;
+    const at = Number(wanted.value);
+    wanted = null;
+    const good = await picture.show(mine.info, Math.max(0, Math.min(at, mine.max - 0.3))); // there is none at the very end
+    if (good) mine.shown = true;
+    else if (mine === video && !mine.shown) (mine.pictures = false), (stage.hidden = true), (wanted = null); // its site gives none
+  }
+  showing = false;
 }
 
 // Puts the ends where the typed times are.
 export function set(start, end) {
   if (!video) return;
+  const before = [from.value, to.value];
   from.value = start;
   to.value = end;
   draw();
+  if (from.value !== before[0]) showPicture(from);
+  else if (to.value !== before[1]) showPicture(to);
 }
 
 function draw() {
@@ -86,7 +127,7 @@ function draw() {
   for (const x of [from, to]) x.setAttribute('aria-valuetext', formatTime(Number(x.value)));
 }
 
-export const formatTime = (s) => (video?.step < 1 ? `${Math.round(s * 10) / 10}` : formatDuration(s));
+export const formatTime = (s) => (video?.step < 1 ? `${Math.round(s * 10) / 10}` : formatTenths(s));
 
 function slide(end) {
   if (!video) return;
@@ -99,11 +140,12 @@ function slide(end) {
   onMove(Number(from.value), Number(to.value), max);
   $('clip-peek-time').textContent = video.step < 1 ? `${at.toFixed(1)} s` : formatDuration(at);
   peek.style.setProperty('--at', at / max);
-  peekFrame.hidden = !video.ratio;
+  showPicture(end);
+  peekFrame.hidden = !video.ratio || (!stage.hidden && !video.frames); // the large one is as quick
   peek.hidden = false;
   clearTimeout(hideTimer);
   if (!held) hideTimer = setTimeout(() => held || (peek.hidden = true), 1500); // moved by a key
-  if (video.ratio) look(at);
+  if (!peekFrame.hidden) look(at);
 }
 
 // A site's frame at a moment, as an element `height` px high: its place on its sheet.

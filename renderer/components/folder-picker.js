@@ -19,6 +19,8 @@ function show(dir) {
   name.title = dir;
 }
 
+export const current = () => path.title;
+
 function picked(dir) {
   if (!dir) return;
   show(dir);

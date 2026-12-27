@@ -7,10 +7,16 @@ export function formatDuration(s) {
   return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
 }
 
-// "1:15", "0:5" (5 s), "1:02:05" or plain seconds ("90", "12.5") -> seconds; anything else -> null
+// 75.4 -> "1:15.4", 75 -> "1:15": for a clip's times, which are to a tenth
+export function formatTenths(s) {
+  const tenths = Math.round(s * 10);
+  return `${formatDuration(Math.floor(tenths / 10))}${tenths % 10 ? `.${tenths % 10}` : ''}`;
+}
+
+// "1:15", "0:5" (5 s), "1:15.4", "1:02:05" or plain seconds ("90", "12.5") -> seconds; anything else -> null
 export function parseTime(text) {
   if (/^\d+(\.\d+)?$/.test(text.trim())) return Number(text.trim());
-  const m = text.trim().match(/^(?:(\d+):)?(\d+):([0-5]?\d)$/);
+  const m = text.trim().match(/^(?:(\d+):)?(\d+):([0-5]?\d(?:\.\d+)?)$/);
   if (!m) return null;
   const [, h = 0, mm, ss] = m;
   if (m[1] !== undefined && +mm > 59) return null;

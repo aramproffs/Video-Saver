@@ -96,7 +96,7 @@ export function update() {
   const files = v ? [n > v && `${plural(n - v, `${img} image`)} in ${size}`, plural(v, 'MP4 video')].filter(Boolean).join(' and ') : `${n} ${img} images in ${size}`;
   hint.textContent = {
     images: single() ? (v ? 'One MP4 video, as it was posted.' : `One ${img} in ${size}.`) : `${files}, saved in a folder named after the post.`,
-    video: `${sizeOf(quality)}${quality === 'sharpen' ? ' sharpened' : ''} MP4, ${length} seconds, ${info.sound && !mute ? `with the ${what()}'s sound${single() ? '' : soundLength}` : 'no sound'}.`,
+    video: `${sizeOf(quality)}${quality === 'sharpen' ? ' sharpened' : ''} MP4, ${length} second${length === 1 ? '' : 's'}, ${info.sound && !mute ? `with the ${what()}'s sound${single() ? '' : soundLength}` : 'no sound'}.`,
     mp3: info.sound ? `Sound: ${info.sound}${soundLength}.` : `This ${what()} has no sound.`,
   }[mode] + (info.more ? ` Facebook lists only the first ${info.slides} of this post's ${info.slides + info.more} photos.` : '');
 }

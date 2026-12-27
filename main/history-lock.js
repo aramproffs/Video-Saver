@@ -15,7 +15,8 @@ function check(pin) {
   const saved = settings.get().pin;
   if (!saved) return false;
   const tries = settings.get().pinTries || { failures: 0, until: 0 };
-  if (Date.now() < tries.until) throw new Error('Too many tries. Wait 30 seconds.');
+  const left = tries.until - Date.now();
+  if (left > 0 && left <= 30000) throw new Error('Too many tries. Wait 30 seconds.'); // more: the clock was set back since
   const ok = crypto.timingSafeEqual(hashOf(pin, saved.salt), Buffer.from(saved.hash, 'hex'));
   const failures = ok ? 0 : (tries.failures || 0) + 1;
   if (ok && !tries.failures && !tries.until) return ok;

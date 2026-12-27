@@ -1,14 +1,14 @@
 // Android app updates from the GitHub releases (VideoUpdatePlugin.kt; the desktop app has
 // main/updater.js). Checked once per launch; after "Not now" the next launch asks again.
 // "Update" downloads the APK in the app, then Android's installer asks to confirm. It waits while a download runs or is
-// paused (installing would end it) and while a dialog or Settings is open, like the desktop's.
+// paused or a live stream is recorded (installing would end it) and while a dialog or Settings is open, like the desktop's.
 import { registerPlugin } from '@capacitor/core';
 import { explain } from './background.js';
 import { releaseNotes } from '../../renderer/lib/release-notes.js';
 
 const VideoUpdate = registerPlugin('VideoUpdate');
 
-const busy = () => document.getElementById('app').classList.contains('is-busy') || !!document.querySelector('dialog[open], :popover-open');
+const busy = () => document.getElementById('app').classList.contains('is-busy') || !!document.querySelector('dialog[open], :popover-open, #recordings-list > li:not(.is-failed)');
 
 export async function checkForUpdate() {
   const u = await VideoUpdate.check().catch(() => null); // offline or no release: ask next launch

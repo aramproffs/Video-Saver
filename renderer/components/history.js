@@ -5,11 +5,16 @@ import { chooseDelete } from './delete-dialog.js';
 import { openRename } from './rename-dialog.js';
 import { confirmAction } from './confirm-dialog.js';
 import { showToast } from './toast.js';
-import { openFile } from '../lib/open-file.js';
+import { openFile, openGallery, showFile } from '../lib/open-file.js';
 import { SEND, sendFile } from '../lib/send-file.js';
 import * as menus from '../lib/menu.js';
 import { showHistory } from './wide-layout.js';
 import * as player from './player.js';
+import { askJoin } from './join-dialog.js';
+import { askMove } from './move-menu.js';
+import { openRenameMany } from './rename-many.js';
+import { openMp3 } from './mp3-dialog.js';
+import { openPhone } from './phone-dialog.js';
 
 const list = $('history-list');
 const empty = $('history-empty');
@@ -24,6 +29,8 @@ const sort = $('history-sort');
 const phone = matchMedia('(max-width: 600px)');
 const placeSort = () => (phone.matches ? tools.append(sort) : unselect.before(sort));
 const menu = $('row-menu');
+const many = $('many-menu');
+const view = $('history-view');
 const android = document.documentElement.dataset.platform === 'android';
 const mac = /Mac/i.test(navigator.platform);
 const BIN = /Win/i.test(navigator.platform) ? 'the Recycle Bin' : 'the trash';
@@ -43,6 +50,7 @@ function setClearLabel() {
   clear.textContent = selected.size ? `Remove ${selected.size} from list` : 'Clear history';
   unselect.hidden = deleteFiles.hidden = !selected.size || clear.hidden;
   sort.hidden = tools.hidden || (selected.size > 0 && !phone.matches);
+  view.hidden = clear.hidden || selected.size > 0;
 }
 function mark() {
   for (const [li, { item }] of rows) li.classList.toggle('is-selected', selected.has(item.id));
@@ -125,10 +133,22 @@ async function deleteSelected() {
   else showToast(android ? `${done === 1 ? 'Download' : `${done} downloads`} deleted.` : `${done === 1 ? 'Download' : `${done} downloads`} moved to ${BIN}.`);
 }
 
-// handlers: onResume(item), onDiscard(id), onRedownload(item), onChoose(item), onRenamed(old file, new file)
+// The list, or large pictures (Settings remembers which: historyView).
+function setView(value) {
+  view.querySelector(`[value="${value}"]`).checked = true;
+  list.classList.toggle('is-pictures', value === 'pictures');
+}
+view.addEventListener('change', (e) => {
+  setView(e.target.value);
+  window.api.setPrefs({ historyView: e.target.value }).catch(() => {});
+});
+
+// handlers: onResume(item), onDiscard(id), onRedownload(item), onChoose(item), onRenamed(old file, new file), onEdit(item),
+// onEditMany(items), onConvert(items), onJoin(items, name), onClip(item, clip), onPicture(item, seconds); view: 'list' or 'pictures'
 export function init(h) {
   handlers = h;
-  player.init(h);
+  setView(h.view);
+  player.init({ ...h, onHistory: render });
   placeSort();
   phone.addEventListener('change', () => (placeSort(), setClearLabel()));
   search.init(() => {
@@ -170,12 +190,6 @@ list.addEventListener('keydown', (e) => {
   if (!row) return;
   const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
   const copy = (mac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key.toLowerCase() === 'c' || e.code === 'KeyC');
-  // Space on a row's name plays it here, instead of pressing that button, which opens the file.
-  if (plain && e.key === ' ' && !android && e.target.matches('.history-main')) {
-    e.preventDefault();
-    if (!row.item.missing) playHere(row.item);
-    return;
-  }
   const act = plain && e.key === 'F2' ? 'menu-rename' : plain && (e.key === 'Delete' || (mac && e.key === 'Backspace')) ? 'menu-delete' : copy && !android && !String(getSelection()) ? 'menu-send' : '';
   if (!act) return;
   e.preventDefault();
@@ -203,26 +217,36 @@ list.addEventListener('contextmenu', (e) => {
 });
 
 // The finished rows whose file is there, as the list shows them: what the player's arrows go through.
-const playHere = (item) => player.play(item, shownRows.filter((h) => h.status === 'done' && !h.missing));
+const playHere = (item, opts) => player.play(item, shownRows.filter((h) => h.status === 'done' && !h.missing && h.format !== 'subs'), opts);
+// A row's name was pressed: it plays here; subtitles and text open in their app.
+const openRow = (item) => (item.format === 'subs' ? openFile(item.file) : playHere(item));
 
 // Which menu items apply to a row.
 function setMenu({ item, meta, button }) {
   menuItem = { item, meta, button };
   $('menu-send').disabled = !!item.missing || !item.file;
   $('menu-open').disabled = $('menu-folder').disabled = $('menu-play').disabled = $('menu-edit').disabled = !!item.missing;
-  $('menu-play').hidden = android;
+  $('menu-phone').disabled = $('menu-with').disabled = $('menu-move').disabled = $('menu-mp3').disabled = !!item.missing || !item.file;
+  $('menu-with').hidden = item.format === 'slideshow'; // a folder
+  $('menu-mp3').hidden = !/\.mp3$/i.test(item.name);
+  $('menu-play').hidden = item.format === 'subs';
   $('menu-play').firstElementChild.textContent = /^(image|slideshow)$/.test(item.format) ? 'View here' : 'Play here';
-  $('menu-edit').hidden = item.format === 'slideshow'; // a folder of images
+  $('menu-edit').hidden = /^(slideshow|subs)$/.test(item.format); // a folder of images, or text
+  $('menu-gallery').hidden = !android || /^(mp3|subs)$/.test(item.format);
+  $('menu-gallery').disabled = $('menu-thumb').disabled = !!item.missing;
+  $('menu-thumb').hidden = (item.format || 'mp4') !== 'mp4';
   $('menu-find').hidden = !item.missing || (android && item.format === 'slideshow');
+  $('menu-find-all').hidden = !android || !item.missing;
   const local = /^file:/i.test(item.url || ''); // a file on this device: its file: link is no link to paste
   $('menu-redownload').disabled = !item.url;
   $('menu-again').disabled = $('menu-copy').disabled = $('menu-page').disabled = !item.url || local;
   $('menu-redownload').firstElementChild.textContent = local ? 'Save again' : 'Re-download';
-  $('menu-rename').disabled = item.missing || !item.file || (android && item.format === 'slideshow'); // Android cannot rename an image folder
+  $('menu-rename').disabled = !item.file;
 }
 
 // at: the pointer, for a right-click; else it opens at the row's button.
 function openMenu(item, button, meta, at) {
+  if (selected.size > 1 && selected.has(item.id)) return openMany(button, at);
   setMenu({ item, meta, button });
   // A narrow row has no room for the folder and open icons: they are in this menu instead.
   const narrow = !button.parentElement.querySelector('.history-inline')?.checkVisibility();
@@ -231,6 +255,48 @@ function openMenu(item, button, meta, at) {
   menus.openMenu(menu, at ? { right: at.x + menu.offsetWidth, top: at.y, bottom: at.y - 4 } : button.getBoundingClientRect());
 }
 menus.menuKeys(menu);
+
+// The menu of a row among several selected ones acts on all of them. An item is there when it can do something with them.
+function openMany(button, at) {
+  const chosen = shownRows.filter((x) => selected.has(x.id));
+  const there = chosen.filter((x) => !x.missing && x.file);
+  const videos = there.filter((x) => (x.format || 'mp4') === 'mp4');
+  const editable = there.filter((x) => !/^(slideshow|subs)$/.test(x.format));
+  const online = chosen.filter((x) => x.url && !/^file:/i.test(x.url));
+  const set = (id, n, text, run, least = 1) => {
+    const item = $(id);
+    item.hidden = n < least;
+    item.firstElementChild.textContent = text;
+    item.onclick = () => (many.hidePopover(), run());
+  };
+  set('many-join', videos.length === chosen.length ? videos.length : 0, `Join ${videos.length} into one video…`, async () => {
+    const r = await askJoin(videos);
+    if (r) handlers.onJoin(r.items, r.name), unselectAll();
+  }, 2);
+  set('many-mp3', videos.length, `Save ${videos.length} as MP3`, () => (handlers.onConvert(videos), unselectAll()));
+  set('many-edit', editable.length, `Trim or edit ${editable.length}…`, () => (handlers.onEditMany(editable), unselectAll()));
+  const named = chosen.filter((x) => x.file); // a missing file's name in the list can change too
+  set('many-rename', named.length, `Rename ${named.length}…`, () => openRenameMany(named, renamedMany), 2);
+  const { right, top, bottom } = button.getBoundingClientRect();
+  set('many-move', android ? 0 : there.length, `Move ${there.length} to folder…`, () => askMove(there, at ? { left: at.x, top: at.y, bottom: at.y - 4 } : { right, top, bottom }, (list) => (renamedMany(list), unselectAll())));
+  set('many-again', online.length, `Re-download ${online.length}`, () => (online.forEach(handlers.onRedownload), unselectAll()));
+  set('many-remove', 1, `Remove ${chosen.length} from list`, () => clear.click());
+  set('many-delete', there.length, `Delete ${there.length} ${there.length === 1 ? 'file' : 'files'}`, deleteSelected);
+  const [first, second] = many.querySelectorAll('hr');
+  first.hidden = !many.querySelector('#many-join:not([hidden]), #many-mp3:not([hidden]), #many-edit:not([hidden]), #many-rename:not([hidden]), #many-move:not([hidden])');
+  second.hidden = $('many-again').hidden && first.hidden;
+  if (!first.hidden && $('many-again').hidden) first.hidden = true;
+  many.showPopover(); // first: its width is known only then
+  menus.openMenu(many, at ? { right: at.x + many.offsetWidth, top: at.y, bottom: at.y - 4 } : button.getBoundingClientRect());
+}
+menus.menuKeys(many);
+
+// Files with new names or in another folder: whoever shows one of them learns its new place (onRenamed). before: their old
+// ones, by id.
+function renamedMany(list, before = new Map(items.map((x) => [x.id, x.file]))) {
+  render(list);
+  for (const x of list) if (before.has(x.id) && before.get(x.id) !== x.file) handlers.onRenamed(before.get(x.id), x.file);
+}
 
 let locked = false;
 
@@ -257,7 +323,7 @@ function draw() {
   empty.classList.toggle('is-first', !items.length);
   emptyText.textContent = !items.length ? (saving ? 'Finished downloads appear here, ready to open, rename or save again.' : 'Downloads are not kept here while "Save downloads to history" is off in Settings.') : q ? `No downloads match "${q}".` : 'No downloads match these filters.';
   reset.hidden = !items.length;
-  const rowHandlers = { ...handlers, onMenu: openMenu, onSelect: toggle, byDay: search.byDay() };
+  const rowHandlers = { ...handlers, onOpen: openRow, onMenu: openMenu, onSelect: toggle, byDay: search.byDay(), byChannel: search.byChannel, pictures: () => list.classList.contains('is-pictures') };
   rows.clear();
   list.replaceChildren();
   // As many as were drawn before (a refresh must not jump back up), the others while scrolling down.
@@ -315,6 +381,7 @@ $('menu-rename').addEventListener('click', () => {
   });
 });
 
+if (android) $('menu-open').firstElementChild.textContent = 'Open in another app'; // a press on the row plays it here
 $('menu-open').addEventListener('click', () => {
   menu.hidePopover();
   openFile(menuItem.item.file);
@@ -323,6 +390,40 @@ $('menu-open').addEventListener('click', () => {
 $('menu-play').addEventListener('click', () => {
   menu.hidePopover();
   playHere(menuItem.item);
+});
+
+// Android: in the phone's gallery, which many do not offer for a video by themselves.
+$('menu-gallery').addEventListener('click', () => {
+  menu.hidePopover();
+  openGallery(menuItem.item.file);
+});
+
+// The player, where the picture on screen becomes the row's.
+$('menu-thumb').addEventListener('click', () => {
+  menu.hidePopover();
+  playHere(menuItem.item, { forThumb: true });
+});
+
+$('menu-move').addEventListener('click', () => {
+  const { left, top } = menu.getBoundingClientRect(); // the folders open in its place
+  menu.hidePopover();
+  askMove([menuItem.item], { left, top, bottom: top - 4 }, renamedMany);
+});
+
+$('menu-mp3').addEventListener('click', () => {
+  menu.hidePopover();
+  openMp3(menuItem.item, render);
+});
+
+$('menu-phone').addEventListener('click', () => {
+  menu.hidePopover();
+  openPhone(menuItem.item);
+});
+
+$('menu-with').addEventListener('click', async () => {
+  menu.hidePopover();
+  const problem = await window.api.openWith(menuItem.item.file).catch((e) => e.message);
+  if (problem) showToast(problem);
 });
 
 $('menu-edit').addEventListener('click', () => {
@@ -341,6 +442,17 @@ $('menu-find').addEventListener('click', async () => {
   showToast('Found. This download works again.');
 });
 
+// Android: every missing file that is in the folder picked. After the app was installed anew, Android hides from it what it
+// saved before, until that folder is given to it.
+$('menu-find-all').addEventListener('click', async () => {
+  menu.hidePopover();
+  const r = await window.api.locateFolder().catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) return showToast(r.error);
+  if (!r.history) return; // canceled
+  render(r.history);
+  showToast(r.found ? `Found ${r.found} ${r.found === 1 ? 'file' : 'files'}.` : 'None of the missing files are in that folder.');
+});
+
 $('menu-send').firstElementChild.textContent = SEND;
 $('menu-send').lastElementChild.textContent = mac ? 'Cmd+C' : 'Ctrl+C';
 $('menu-send').addEventListener('click', () => {
@@ -350,7 +462,7 @@ $('menu-send').addEventListener('click', () => {
 
 $('menu-folder').addEventListener('click', () => {
   menu.hidePopover();
-  window.api.showFile(menuItem.item.file);
+  showFile(menuItem.item.file);
 });
 
 $('menu-redownload').addEventListener('click', () => {
@@ -394,7 +506,7 @@ $('menu-delete').addEventListener('click', async () => {
   const r = await window.api.deleteHistory(item.id, choice === 'file');
   if (!r.ok) return showToast(r.error);
   render(r.history);
-  if (choice === 'entry') showToast('Removed from history.', 'Undo', async () => render(await window.api.undoDeleteHistory()));
+  if (choice === 'entry') showToast(r.undo > 1 ? `${r.undo} removed from history.` : 'Removed from history.', 'Undo', async () => render(await window.api.undoDeleteHistory()));
   else if (!android) showToast(`Moved to ${BIN}.`);
 });
 

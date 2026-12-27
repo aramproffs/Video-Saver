@@ -10,7 +10,8 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 
 /**
- * Links coming into the app: text shared from another app (share sheet). Sends a "link" event (kept until the page listens).
+ * Links coming into the app: text shared from another app (share sheet) as a "link" event, and "Paste link" on the app
+ * icon's menu (res/xml/shortcuts.xml) as a "paste" event; both are kept until the page listens.
  */
 @CapacitorPlugin(name = "VideoShare")
 class VideoSharePlugin : Plugin() {
@@ -25,8 +26,9 @@ class VideoSharePlugin : Plugin() {
     }
 
     private fun handle(intent: Intent) {
+        if (intent.action == "app.videosaver.android.PASTE") return notifyListeners("paste", JSObject(), true)
         val text = when (intent.action) {
-            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            Intent.ACTION_SEND -> intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() // styled text is no String
             else -> null
         } ?: return
         notifyListeners("link", JSObject().put("text", text), true)

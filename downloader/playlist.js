@@ -52,6 +52,7 @@ function thumbOf(e) {
 
 // Nested playlists (a channel's "Playlists" tab) are left out: only videos can be downloaded.
 const nested = (e) => /tab$/i.test(e.ie_key || '') || e._type === 'playlist';
+const GONE = /^\[(Private|Deleted) video\]$/; // what YouTube still lists of a video nobody can watch
 
 // TikTok titles lose their trailing hashtags (title.js). A post with several videos (Instagram, X,
 // Facebook) lists the videos themselves, whose own links are the post's or the files': each becomes
@@ -59,13 +60,14 @@ const nested = (e) => /tab$/i.test(e.ie_key || '') || e._type === 'playlist';
 function entriesOf(raw, tiktok, url, offset = 0) {
   return (raw.entries || [])
     .map((e, i) => [e, i]) // its place in the post, also after an item that is left out
-    .filter(([e]) => e && !nested(e))
+    .filter(([e]) => e && !nested(e) && !GONE.test(e.title || ''))
     .map(([e, i]) => ({
       id: e.id,
       url: /^url/.test(e._type || '') ? e.url || e.webpage_url : `${url}#item-${e.playlist_index || offset + i + 1}`,
       title: (tiktok ? tiktokTitle(e.title) : e.title) || (e.uploader ? `Video by @${e.uploader}` : slugOf(e.url) || e.id),
       duration: e.duration || 0,
       thumbnail: thumbOf(e),
+      views: e.view_count || 0, // for the list's order
     }));
 }
 
@@ -77,7 +79,11 @@ const isTiktok = (url) => /(^|\.)tiktok\.com$/.test(new URL(url).hostname);
 // yt-dlp names a TikTok collection "<user>-<name as in the link>": take the readable name from the link.
 const collectionTitle = (url) => {
   const name = kindOf(url) === 'collection' && new URL(url).pathname.match(/\/collection\/(.*)-\d+\/?$/)?.[1]; // none in ".../collection/<id>"
-  return name && decodeURIComponent(name);
+  try {
+    return name && decodeURIComponent(name);
+  } catch {
+    return name; // a "%" of its own
+  }
 };
 
 // A YouTube channel or TikTok profile is named after the account, with its @handle under it

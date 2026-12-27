@@ -37,7 +37,8 @@ function subtitleArgs(subs) {
   return [
     ...kinds,
     '--sub-langs', escaped,
-    ...(subs.mode === 'embed' ? ['--embed-subs'] : ['--convert-subs', 'srt']),
+    // yt-dlp puts them in no other containers than MP4, MKV and WebM.
+    ...(subs.mode === 'embed' ? ['--embed-subs', '--remux-video', ['flv', 'f4v', 'avi', 'ts', 'mpg', 'mpeg', '3gp', 'ogv', 'wmv'].map((x) => `${x}>mkv`).join('/')] : ['--convert-subs', 'srt']),
   ];
 }
 

@@ -10,8 +10,9 @@ const http = require('./http');
 const { readPost } = require('./tiktok-page');
 const { runFfmpeg } = require('./ffmpeg');
 const { sanitize, unique } = require('./filename');
+const { levelFilter } = require('./loudness');
 const { tiktokTitle, dayOf } = require('./title');
-const { SHARPEN } = require('./speed-args');
+const { SHARPEN, asNamed } = require('./speed-args');
 const { chosenTags, metaArgs, coverArgs } = require('./mp3-tags');
 
 const SIZE = { hd: [1080, 1920], normal: [720, 1280] };
@@ -56,7 +57,7 @@ function videoArgs(files, sound, secs, length, [W, H], sharpen) {
   const fit = `scale=${W}:${H}:force_original_aspect_ratio=decrease,${sharpen ? `${SHARPEN},` : ''}pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p`;
   const graph = `${files.map((_, i) => `[${i}:v]${fit}[v${i}]`).join(';')};${files.map((_, i) => `[v${i}]`).join('')}concat=n=${files.length}:v=1:a=0[v]`;
   return [
-    ...files.flatMap((f, i) => ['-loop', '1', '-framerate', '30', '-t', String(secs[i]), '-i', f]),
+    ...files.flatMap((f, i) => ['-loop', '1', '-framerate', '30', '-t', String(secs[i]), ...asNamed(f), '-i', f]),
     ...(sound ? ['-stream_loop', '-1', '-i', sound] : []),
     '-filter_complex', graph, '-map', '[v]',
     ...(sound ? ['-map', `${files.length}:a`, '-c:a', 'aac', '-b:a', '192k'] : []),
@@ -71,7 +72,8 @@ const imageArgs = (raw, normal, png, sharpen) => {
   return ['-i', raw, '-frames:v', '1', ...(vf.length ? ['-vf', vf.join(',')] : []), ...(png ? [] : ['-q:v', '2'])];
 };
 
-const mp3Args = (sound, tags, cover) => ['-i', sound, ...(cover ? ['-i', cover, '-map', '0:a:0', ...coverArgs(1)] : ['-vn']), '-c:a', 'libmp3lame', '-b:a', '192k', ...metaArgs(tags)];
+// level: the filter that brings it to the usual volume (loudness.js), '' for none.
+const mp3Args = (sound, tags, cover, level = '') => ['-i', sound, ...(cover ? ['-i', cover, '-map', '0:a:0', ...coverArgs(1)] : ['-vn']), ...(level ? ['-filter:a', level] : []), '-c:a', 'libmp3lame', '-b:a', '192k', ...metaArgs(tags)];
 
 const stopError = (paused) => Object.assign(new Error(paused ? 'Paused' : 'Download canceled.'), paused ? { paused: true } : { cancelled: true });
 
@@ -83,7 +85,7 @@ const stopError = (paused) => Object.assign(new Error(paused ? 'Paused' : 'Downl
 // TikTok sound pages use the MP3 path with no images.
 function downloadSlideshow(s, opts, dir, onProgress) {
   const mode = ['video', 'mp3'].includes(opts.slideshow) ? opts.slideshow : 'images';
-  const normal = opts.quality === 'normal';
+  const normal = opts.quality === 'normal' || Number(opts.quality) < 1080; // a list of links may bring a resolution
   const sharpen = opts.quality === 'sharpen';
   const img = opts.imageFormat === 'png' ? 'png' : 'jpg';
   // Each picked slide keeps its number in the post as its file name; `video`: a carousel's video file.
@@ -180,10 +182,12 @@ function downloadSlideshow(s, opts, dir, onProgress) {
         onProgress({ percent: 0, stage: 'Downloading sound' });
         await http.save(s.sound.url, sound, undefined, halted.signal);
         // Its cover: the first slide, or the sound's own picture; without one when that cannot be loaded or read.
-        const tags = chosenTags(s.sound, opts.tags);
+        const tags = chosenTags(s.sound, opts.tags, !s.images.length);
         const links = !tags.more ? [] : s.images[0] || [s.cover].filter(Boolean);
         const cover = links.length ? await saveImage(links, path.join(work, 'cover'), halted.signal).then(() => path.join(work, 'cover'), () => '') : '';
-        const make = (picture) => render(mp3Args(sound, { ...tags, title: tags.title || s.title }, picture), s.sound.duration, 0.5, 'Converting to MP3');
+        if (opts.loud) ff = levelFilter(sound);
+        const level = opts.loud ? await ff.promise : '';
+        const make = (picture) => render(mp3Args(sound, { ...tags, title: tags.title || s.title }, picture, level), s.sound.duration, 0.5, 'Converting to MP3');
         await (cover ? make(cover).catch((e) => (stop ? Promise.reject(e) : make(''))) : make(''));
       }
     }

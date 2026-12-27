@@ -41,6 +41,7 @@ function entryOf(it) {
     title: tiktokTitle(it.desc) || `Video by @${user}`,
     duration: it.video?.duration || 0,
     thumbnail: it.video?.cover || it.imagePost?.cover?.imageURL?.urlList?.[0] || '',
+    views: Number(it.stats?.playCount) || 0,
   };
 }
 

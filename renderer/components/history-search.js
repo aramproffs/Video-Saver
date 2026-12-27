@@ -23,13 +23,19 @@ export function reset() {
   search.value = format.value = date.value = '';
 }
 
-// Matches file name, video title and site ("TikTok"), then format and date.
+// Found by who made it alone: its row then names the channel.
+export function byChannel(h) {
+  const q = search.value.trim().toLowerCase();
+  return !!q && !!h.channel && h.channel.toLowerCase().includes(q) && !`${h.name} ${h.title || ''} ${h.platform || ''}`.toLowerCase().includes(q);
+}
+
+// Matches file name, video title, channel and site ("TikTok"), then format and date.
 export function filter(items) {
   const q = search.value.trim().toLowerCase();
   const from = since();
   return items.filter(
     (h) =>
-      (!q || `${h.name} ${h.title || ''} ${h.platform || ''}`.toLowerCase().includes(q)) &&
+      (!q || `${h.name} ${h.title || ''} ${h.channel || ''} ${h.platform || ''}`.toLowerCase().includes(q)) &&
       (!format.value || (format.value === 'missing' ? h.missing : (h.format || h.opts?.format || 'mp4') === format.value)) &&
       (!from || (h.date || 0) >= from)
   );

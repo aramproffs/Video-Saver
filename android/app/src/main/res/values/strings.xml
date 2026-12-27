@@ -3,5 +3,6 @@
     <string name="app_name">Media Saver</string>
     <string name="title_activity_main">Media Saver</string>
     <string name="package_name">app.videosaver.android</string>
+    <string name="shortcut_paste">Paste link</string>
     <string name="custom_url_scheme">app.videosaver.android</string>
 </resources>

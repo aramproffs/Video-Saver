@@ -108,7 +108,7 @@ legend.label:not(:has(> .help)) { margin-bottom: var(--space-1); } /* a fieldset
     gap: var(--space-2);
     max-height: calc(100dvh - var(--top) - var(--space-3));
   }
-  [data-wide="on"] .side .queue {
+  [data-wide="on"] .side .queue:not(.recordings) {
     flex: none;
     max-height: 45dvh;
     overflow: auto;
@@ -131,19 +131,33 @@ legend.label:not(:has(> .help)) { margin-bottom: var(--space-1); } /* a fieldset
     padding-bottom: var(--space-1);
     background: var(--surface);
   }
+  [data-wide="on"] .history-list .history-day:first-child { margin-top: 0; } /* .history-top has that space */
 }
 /* A window as low as the first start's (760 px): closer together, so the file name and folder show above the Download bar. */
 @media (min-width: 1100px) and (max-height: 840px) {
   [data-wide="on"] .app { padding-block: 12px 8px; row-gap: 12px; }
   [data-wide="on"] .side { --top: 68px; top: 12px; max-height: calc(100dvh - var(--top) - 12px); }
   [data-wide="on"] .composer { --group: 0px; gap: 12px; padding-top: var(--space-2); }
-  [data-wide="on"] #more-options { margin-block: calc(-1 * var(--space-1)); }
-  [data-wide="on"] #more-options[open] { margin-bottom: 0; }
-  [data-wide="on"] :is(#format, #quality, #slideshow, #sound-choice) { --control: 40px; }
+  [data-wide="on"] #more-wrap { margin-block: calc(-1 * var(--space-1)); }
+  [data-wide="on"] #more-wrap:has(> [open]) { margin-bottom: 0; }
+  [data-wide="on"] :is(#format, #audio-kind, #quality, #slideshow, #sound-choice) { --control: 40px; }
   [data-wide="on"] #quality-options .segment > span { padding-block: 3px; }
   [data-wide="on"] .composer > .preview:not(.is-account) { grid-template-columns: 112px 1fr; }
   [data-wide="on"] .composer > .preview:has(.preview-actions:not([hidden])) { grid-template-columns: 112px 1fr auto; }
   [data-wide="on"] .composer > .preview:has(.preview-saved:not([hidden])) .preview-title { -webkit-line-clamp: 1; }
+  /* A title of two lines and a channel's round picture are as high as a video's picture: nothing makes the page taller than
+     the window, which would put a second scrollbar next to the list's. */
+  [data-wide="on"] .composer > .preview .preview-text { gap: 0; }
+  [data-wide="on"] .composer > .preview .preview-title { line-height: 21px; }
+  [data-wide="on"] .composer > .preview.is-account { grid-template-columns: 63px 1fr; }
+  /* A channel's two pictures to download: at the end of the row with its name, not in a row of their own. */
+  [data-wide="on"] .composer > .preview.is-account:has(~ #channel-images:not([hidden])) { padding-right: 236px; }
+  [data-wide="on"] .composer > #channel-images { align-self: flex-end; margin-top: calc(-63px - 12px); height: 63px; }
+  [data-wide="on"] #channel-images .channel-images-row { flex-wrap: nowrap; align-items: center; gap: var(--space-1); height: 63px; }
+  [data-wide="on"] #channel-images .btn { min-height: 36px; padding: 0 12px; }
+  [data-wide="on"] #channel-images :is(.ci-word, .hint) { display: none; }
+  [data-wide="on"] #channel-images .btn span { display: inline-block; }
+  [data-wide="on"] #channel-images .btn span::first-letter { text-transform: uppercase; }
   /* The bar is the panel's end, so its corners are the panel's while it is not stuck. */
   [data-wide="on"] .app:not(.is-empty) .composer:not(:has(#result:not([hidden]))) { padding-bottom: 0; }
   [data-wide="on"] .dock-bar { padding-bottom: 12px; border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
@@ -222,10 +236,12 @@ legend.label:not(:has(> .help)) { margin-bottom: var(--space-1); } /* a fieldset
 @media (hover: hover) { .btn-ghost:hover:not(:disabled) { background: var(--fill); } }
 .btn-ghost:active:not(:disabled) { background: var(--fill-hover); }
 
-.btn-block { flex-wrap: wrap; gap: 0 0.3em; width: 100%; min-height: 48px; padding-block: var(--space-half); font-size: var(--text-lg); }
+.btn-block { flex-wrap: wrap; gap: 0 0.85em; width: 100%; min-height: 48px; padding-block: var(--space-half); font-size: var(--text-lg); }
 /* What the Download button will save: "1080p · ~45 MB" next to "Download MP4". */
-.btn-detail { font-weight: 500; font-variant-numeric: tabular-nums; }
-.btn-detail::before { content: "·"; margin-right: 0.3em; }
+.btn-detail { position: relative; min-width: 0; font-weight: 500; font-variant-numeric: tabular-nums; white-space: normal; text-wrap: balance; }
+/* The dot stands in the gap, and goes when the detail has a line of its own (app.js). */
+.btn-detail::before { content: "·"; position: absolute; left: -0.55em; }
+.is-wrapped > .btn-detail::before { content: none; }
 .btn-detail:empty, .is-loading .btn-detail { display: none; }
 
 /* Loading spinner, shown only while a button has .is-loading */

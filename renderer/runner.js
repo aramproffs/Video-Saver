@@ -12,7 +12,7 @@ import { wantsCookies } from './components/add-cookies.js';
 // once: it cannot be started anew (Resume of an unfinished download, which a cancel removes). first: run() of a job
 // that goes on from an earlier try, to start it anew.
 let running = null; // the job running, or paused (the queue waits for it)
-let app = {}; // { prefs, shownKey(), onStart(job), onSettled(), onIdle(canceled), onUpdate(retry), runJob(save) } from app.js
+let app = {}; // { prefs, shownKey(), onStart(job), onSettled(), onIdle(canceled), onUpdate(retry), onEditWaiting(job), runJob(save) } from app.js
 
 export const current = () => running;
 // A download runs, is paused or is about to start; not when only downloads of the last session wait for Start.
@@ -20,7 +20,7 @@ export const busy = () => !!running || (queue.count() > 0 && !queue.isHeld());
 
 export function init(handlers) {
   app = handlers;
-  queue.init({ onRetry: submit, onStart: next, onChange: () => app.onSettled(), onDrop: async (id) => history.render(await window.api.discard(id)) });
+  queue.init({ onEdit: (job) => app.onEditWaiting(job), onRetry: submit, onStart: next, onChange: () => app.onSettled(), onDrop: async (id) => history.render(await window.api.discard(id)) });
 }
 
 // Starts the job now, or adds it to the queue while another one runs or is paused. The same download (same
@@ -37,6 +37,13 @@ function next() {
   if (job) run(job);
 }
 
+// A live stream's recording ended (recorder.js), next to which downloads may still run. canceled: by hand, not failed.
+export function recordingEnded(ok, canceled) {
+  if (app.prefs.sound && ok) play('done', app.prefs);
+  app.onSettled();
+  if (!running && !queue.isHeld() && !queue.count()) app.onIdle(canceled);
+}
+
 // After a download ended: the next one, or everything is finished. canceled: that last one was, by hand.
 function goOnOrRest(canceled) {
   next();
@@ -47,7 +54,7 @@ function goOnOrRest(canceled) {
 function skippedOf(r, job) {
   if (!r.again?.items.length) return null;
   const { items, opts } = r.again;
-  const save = { call: 'batch', items, opts };
+  const save = { call: 'batch', items, opts, dir: job.save?.dir };
   return { key: `skipped ${JSON.stringify([items.map((v) => v.url), opts])}`, title: job.title, thumb: job.thumb, detail: `${items.length} skipped before`, batch: { ids: items.map((v) => v.id), rows: items.map((v) => v.row) }, save, run: app.runJob(save) };
 }
 
@@ -86,7 +93,7 @@ async function run(job) {
     const rest = skippedOf(r, job);
     if (!more) progress.batchDone(r, !!job.batch?.links && r.done === r.total && app.shownKey() === job.key, rest && (() => submit(rest))); // several link bars: "New link", as for one
     // Only what was skipped is listed, to try again; canceled: dropped, as below.
-    if (listFailed && !r.cancelled && rest) queue.fail(rest, `${rest.save.items.length} of ${r.total} not downloaded. ${r.skipped[0].reason}`);
+    if (listFailed && !r.cancelled && rest) queue.fail(rest, `${rest.save.items.length} of ${r.total} not ${r.local ? 'saved' : 'downloaded'}. ${r.skipped[0].reason}`);
   } else if (r.ok) {
     if (!more) progress.done(r.result, { thumb: job.thumb, final: app.shownKey() === job.key });
   } else if (r.cancelled) {

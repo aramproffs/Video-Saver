@@ -20,8 +20,15 @@ function youtubeQualities(raw, vertical) {
   const has = (p) => sizes.some((d) => Math.abs(d - p) <= p * 0.12); // 1072 still counts as 1080
   const steps = STEPS.filter(has);
   const max = Math.max(0, ...sizes);
-  const options = steps.map((p) => ({ id: String(p), label: LABELS[p] || `${p}p`, available: true, reason: '' }));
-  if (!steps.length || max > capOf(steps[0])) options.unshift({ id: 'best', label: max ? `Best (${max}p)` : 'Best available', available: true, reason: '' });
+  // "1080p60": the pictures a second of what a cap downloads (the largest size, then the most: platforms.js), named from 48.
+  const fast = (cap) => {
+    const within = raw.formats.filter((f) => f.vcodec !== 'none' && f[dim] && f[dim] <= cap);
+    const top = Math.max(0, ...within.map((f) => f[dim]));
+    const fps = Math.round(Math.max(0, ...within.filter((f) => f[dim] === top).map((f) => f.fps || 0)));
+    return fps >= 48 ? fps : '';
+  };
+  const options = steps.map((p) => ({ id: String(p), label: `${LABELS[p] || `${p}p`}${fast(capOf(p))}`, available: true, reason: '' }));
+  if (!steps.length || max > capOf(steps[0])) options.unshift({ id: 'best', label: max ? `Best (${max}p${fast(Infinity)})` : 'Best available', available: true, reason: '' });
   // Sharpened and Sharpened CRF 20 (speed-args.js) sharpen the HD version: the best one up to 1080p (`res`: as listed).
   const hd = sharpenedRes(sizes);
   for (const [id, label] of [['sharpen', 'Sharpened'], ['sharpen20', 'Sharpened CRF 20']]) options.push({ id, label, res: hd, available: true, reason: '' });

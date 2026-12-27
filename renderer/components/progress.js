@@ -1,6 +1,6 @@
 import { $, h, reveal, icons } from '../lib/dom.js';
 import { formatBytes } from '../lib/bytes.js';
-import { openFile } from '../lib/open-file.js';
+import { openFile, showFile } from '../lib/open-file.js';
 import { NO_PAUSE } from '../lib/stages.js';
 import { SEND, sendFile, dragOut } from '../lib/send-file.js';
 import { wantsCookies, addCookies } from './add-cookies.js';
@@ -38,10 +38,14 @@ let saved = ''; // the file the result shows
 // The tray menu's Pause or Resume presses the button here, so it is told what the button is now ('' while there is none).
 let told = '';
 function tellTray() {
-  const now = block.hidden || pauseButton.disabled ? '' : pauseButton.textContent;
-  if (now !== told) window.api.trayPause?.((told = now));
+  const running = !block.hidden;
+  const now = !running || pauseButton.disabled ? '' : pauseButton.textContent;
+  if (`${now}${running}` === told) return;
+  told = `${now}${running}`;
+  window.api.trayPause?.(now, running);
 }
 export const pressPause = () => block.hidden || pauseButton.disabled || pauseButton.click();
+export const pressCancel = () => block.hidden || cancelButton.disabled || cancelButton.click(); // the taskbar's
 
 pauseButton.addEventListener('click', () => {
   if (!paused) return window.api.pause();
@@ -133,10 +137,19 @@ export function start(title = '') {
 }
 
 // Status-only updates (retrying, waiting for connection) have no percent and keep the bar where it is.
-// list: a list's download shows how far all of it is (Settings > Accessibility > Progress of the whole list): { total,
-// percent, left: its seconds left or null, noun }; without it, each video fills the bar.
+// list: a list's download shows how far all of it is (Settings > Miscellaneous > Progress of the whole list): { total,
+// percent, left: its seconds left or null, noun }; without it, each video fills the bar. Several videos at once (atOnce)
+// always show as a whole, with how fast they come in together (speed).
 export function update({ percent: p, speed, eta, bytes, stage: s, list }) {
   if (paused) return;
+  if (list?.atOnce > 1) {
+    stage.textContent = `${list.atOnce} at a time, ${list.done} of ${list.total} done`;
+    setParts(list.total);
+    setPercent(list.percent);
+    stats.replaceChildren(...[list.speed > 0 && `${formatBytes(list.speed)}/s in total`, list.left != null && `Whole list: about ${formatEta(list.left)}`].filter(Boolean).map((textContent) => h('span', { textContent })));
+    pauseButton.disabled = cancelButton.disabled = false;
+    return tellTray();
+  }
   const finishing = s.endsWith('Finishing');
   stage.textContent = s;
   setParts(list ? list.total : 0);
@@ -163,18 +176,20 @@ export function showPaused(onResume, onDiscard) {
 
 // A finished download: what was saved, its file name and picture, Open first. final: see showResult;
 // it also offers "New link".
-// parts: a video saved as a file for each chapter.
+// parts: a video saved as a file for each chapter, or (clip) for each part chosen of it.
 export function done({ file, format, quality, note, clip, size, muted, music, parts }, { thumb = '', final = false } = {}) {
   const what = `${clip ? 'clip' : 'video'}${muted ? ' without sound' : music ? ' without music' : ''}`;
   const mb = size ? ` (${formatBytes(size)})` : '';
   const text =
-    parts ? `Saved ${parts.length} chapters as ${format.toUpperCase()}${mb}.`
+    format === 'subs' ? (parts ? `Saved ${parts.length} ${/^Text/.test(quality) ? 'text' : 'subtitle'} files${mb}.` : `Saved ${/^Text/.test(quality) ? 'the text' : 'the subtitles'}${mb}.`)
+    : /^GIF/.test(quality) ? `Saved GIF${mb}.`
+    : parts ? `Saved ${parts.length} ${clip ? (parts.length === 1 ? 'part' : 'parts') : parts.length === 1 ? 'chapter' : 'chapters'} as ${format.toUpperCase()}${mb}.`
     : format === 'image' ? `Saved ${quality && quality !== 'Image' ? quality.toLowerCase() : 'thumbnail'}${mb}.` // story, photo, profile picture, banner
     : format === 'slideshow' ? `Saved ${quality}${mb}.` // "Saved 9 images"
     : format === 'mp3' ? `Saved MP3${clip ? ' clip' : ''}${music ? ' without music' : ''}${mb}.`
     : `Saved ${/^(Sharpened )?(Slideshow|Story|Photo|Post)$/.test(quality) ? quality.toLowerCase() : quality} ${what}${mb}.`;
   saved = file;
-  const folder = ['Show in folder', () => window.api.showFile(saved), parts && final ? 'primary' : 'secondary'];
+  const folder = ['Show in folder', () => showFile(saved), parts && final ? 'primary' : 'secondary'];
   const buttons = parts ? [folder] : [['Open', () => openFile(saved), final ? 'primary' : 'secondary'], folder, [SEND, () => sendFile(saved)]];
   if (final) buttons.push(['New link', onNewLink, 'ghost']);
   showResult('success', text, note, buttons, { final, thumb, file: nameOf(file) });
@@ -196,15 +211,15 @@ export function dismissFinal() {
 
 // Playlist summary: "Downloaded 10 of 12." plus each skipped item with its reason, and the folder
 // they went to (`file`: the last one saved). stopped: why the rest was not tried. final: see showResult.
-// retry: downloads just those not downloaded (`again`).
-export function batchDone({ done, total, skipped, stopped, cancelled, file, again }, final = false, retry = null) {
-  const text = `${cancelled ? 'Download canceled. ' : ''}Downloaded ${done} of ${total}.${stopped ? ` The rest was not tried. ${stopped}` : ''}`;
+// retry: downloads just those not downloaded (`again`). local: files on this device, which are saved.
+export function batchDone({ done, total, skipped, stopped, cancelled, file, again, local }, final = false, retry = null) {
+  const text = `${cancelled ? (local ? 'Save canceled. ' : 'Download canceled. ') : ''}${local ? 'Saved' : 'Downloaded'} ${done} of ${total}.${stopped ? ` The rest was not tried. ${stopped}` : ''}`;
   saved = file || '';
-  const buttons = file && done > 0 ? [['Show in folder', () => window.api.showFile(saved)]] : [];
+  const buttons = file && done > 0 ? [['Show in folder', () => showFile(saved)]] : [];
   if (retry) {
     const n = again.items.length;
     if (skipped.some((s) => wantsCookies(s.reason))) buttons.unshift(['Add cookies', () => addCookies(retry)]);
-    buttons.unshift([`Retry ${n} ${n === skipped.length ? 'skipped' : 'not downloaded'}`, retry, 'primary']);
+    buttons.unshift([`Retry ${n} ${n === skipped.length ? 'skipped' : local ? 'not saved' : 'not downloaded'}`, retry, 'primary']);
   }
   if (final) buttons.push(['New link', onNewLink, 'ghost']);
   showResult(done > 0 && !cancelled && !stopped ? 'success' : 'error', text, '', buttons, { final, skipped });

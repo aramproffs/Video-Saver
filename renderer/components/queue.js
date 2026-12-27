@@ -24,11 +24,20 @@ let restored = false; // the kept ones are in the list: only then is it saved ag
 let onStart = () => {};
 let listRuns = false; // the running download is a list: "When everything is finished" is offered then too
 let locked = false; // the history is locked: what the last session left names no videos
+let onEdit = () => {}; // a waiting download goes back into the form (its job)
+let edited = null; // { url, at }: the one that did, so that it gets its place back when it is queued again
+const retryButton = $('queue-retry');
 
 // runJob: makes run() from a kept job's `save` (app.js).
 export function init(handlers) {
-  ({ onRetry, onChange, onDrop, onStart } = handlers);
+  ({ onRetry, onChange, onDrop, onStart, onEdit } = handlers);
   startButton.addEventListener('click', () => onStart());
+  retryButton.addEventListener('click', () => {
+    const failed = entries.filter((e) => e.failed);
+    entries = entries.filter((e) => !e.failed);
+    render();
+    for (const e of failed) onRetry(e.job);
+  });
 }
 
 export function restore(jobs, runJob) {
@@ -54,8 +63,25 @@ export const count = () => waiting().length;
 export const has = (key) => waiting().some((e) => e.job.key === key);
 
 export function add(job) {
-  entries.push({ job, failed: '' });
+  const at = edited && edited.url === job.form?.url ? edited.at : entries.length;
+  edited = null;
+  entries.splice(at, 0, { job, failed: '' });
   render();
+}
+
+// Its name was pressed: the form gets its link and options, and it leaves the list until it is queued again.
+function edit(entry) {
+  const at = entries.indexOf(entry);
+  edited = { url: entry.job.form.url, at };
+  remove(entry);
+  onEdit(entry.job);
+  showToast('Back in the form. Queue it again when it is right.', 'Undo', () => {
+    if (!has(entry.job.key)) entries.splice(at, 0, entry);
+    edited = null;
+    render();
+    onChange();
+    if (!held) onStart(); // the running download may have ended meanwhile
+  });
 }
 
 // The next waiting job, taken off the list; null when none waits.
@@ -169,7 +195,7 @@ function row(entry) {
     { className: failed ? 'is-failed' : '' },
     ...(entries.length > 1 ? [grip(entry)] : []),
     thumb,
-    h('div', { className: 'queue-text' }, h('p', { className: 'queue-title', textContent: name, title: name, dir: 'auto' }), h('p', { className: 'queue-meta', textContent: failed ? `Failed: ${failed}` : job.detail })),
+    h('div', { className: 'queue-text' }, failed || !job.form || name !== job.title ? h('p', { className: 'queue-title', textContent: name, title: name, dir: 'auto' }) : h('button', { className: 'queue-title', type: 'button', textContent: name, title: `Change "${name}"`, dir: 'auto', onclick: () => edit(entry) }), h('p', { className: 'queue-meta', textContent: failed ? `Failed: ${failed}` : job.detail })),
     h('div', { className: 'queue-actions' }, ...actions)
   );
 }
@@ -178,15 +204,15 @@ function row(entry) {
 export function keep(failed = false) {
   if (!restored) return;
   const list = entries.filter((e) => e.job.save && (!e.failed || (failed && !e.job.once)));
-  window.api.saveUpNext(list.map(({ job: { key, title, thumb, detail, batch, once, save } }) => ({ key, title, thumb, detail, batch, once, save })));
+  window.api.saveUpNext(list.map(({ job: { key, title, thumb, detail, batch, once, save, form } }) => ({ key, title, thumb, detail, batch, once, save, form })));
 }
 
 function render() {
   keep();
-  const offered = whenDone.offer(count() > 0 || listRuns);
-  $('queue-head').hidden = !entries.length;
-  root.hidden = !entries.length && !offered;
+  whenDone.offer(count() > 0 || listRuns);
+  root.hidden = !entries.length;
   startButton.hidden = !isHeld();
+  retryButton.hidden = entries.length - count() < 2;
   kept.hidden = !count();
   title.textContent = count() ? `Up next (${count()})` : 'Not downloaded';
   list.replaceChildren(...entries.map(row));

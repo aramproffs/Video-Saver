@@ -4,7 +4,7 @@
 # latest-mac.yml are kept as the run's "mac" artifact, to add to the release (RELEASING.md).
 # Run it by hand: Actions > Mac app > Run workflow, or `gh workflow run mac.yml`. It uses an Intel Mac,
 # since GitHub's Apple silicon Macs were often unavailable; `-f runner=macos-latest` picks one of those
-# (it starts both apps, the Intel one under Rosetta).
+# (it starts both apps, the Intel one under Rosetta). When no Mac takes the job, another kind may be free.
 name: Mac app
 
 on:
@@ -13,7 +13,7 @@ on:
       runner:
         description: GitHub Mac to build on
         type: choice
-        options: [macos-15-intel, macos-latest]
+        options: [macos-15-intel, macos-26-intel, macos-latest, macos-15]
         default: macos-15-intel
 
 jobs:

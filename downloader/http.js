@@ -2,9 +2,12 @@
 // (native HTTP: the WebView cannot read other sites' pages or redirects).
 const fs = require('fs');
 const cookies = require('./cookies');
+const { SLOW } = require('./errors');
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36';
-const HEADERS = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', referer: 'https://www.tiktok.com/' };
+const HEADERS = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9' };
+const REFERER = { referer: 'https://www.tiktok.com/' }; // for TikTok's own servers; another site refuses a picture asked for from there
+const TIKTOK = /tiktok|byte|muscdn/i;
 // A signed-out browser opening a page (no sign-in or referer): Instagram and Facebook send a post's data only then.
 const NAVIGATE = { 'user-agent': UA, 'accept-language': 'en-US,en;q=0.9', accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate', 'sec-fetch-site': 'none', 'sec-fetch-user': '?1', 'upgrade-insecure-requests': '1' };
 const NETWORK = 'No network connection. Check your connection and try again.';
@@ -13,9 +16,9 @@ async function request(url, { headers, redirect = 'follow', page = false, signal
   const cookie = !page && cookies.header(url); // the saved sign-in, for this site only
   let res;
   try {
-    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(cookie && { cookie }), ...headers }, signal });
-  } catch {
-    throw new Error(NETWORK);
+    res = await fetch(url, { redirect, headers: page ? NAVIGATE : { ...HEADERS, ...(TIKTOK.test(new URL(url).hostname) && REFERER), ...(cookie && { cookie }), ...headers }, signal });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? SLOW : NETWORK);
   }
   if (res.status === 429) throw new Error('Too many requests. Wait a minute and try again.');
   return res;
@@ -34,7 +37,7 @@ async function finalUrl(url) {
 }
 
 // A connection lost while the answer comes in is a network error too.
-const whole = (body) => body.catch(() => Promise.reject(new Error(NETWORK)));
+const whole = (body) => body.catch((e) => Promise.reject(new Error(e.name === 'TimeoutError' ? SLOW : NETWORK)));
 const text = async (url, headers) => whole((await request(url, { headers })).text());
 const page = async (url) => whole((await request(url, { page: true })).text());
 
@@ -54,7 +57,7 @@ async function save(url, file, headers, signal, idle = 60000) {
   let timer;
   const alive = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => stalled.abort(), idle);
+    timer = setTimeout(() => stalled.abort(new DOMException('', 'TimeoutError')), idle);
   };
   const parts = [];
   try {

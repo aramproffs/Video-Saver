@@ -5,6 +5,7 @@
 
 [data-platform="android"] {
   --control: 48px; /* Android's minimum touch target */
+  --control-small: 36px;
   --sticky-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom)); /* the bottom bar, right above the navigation bar */
   --panel-pad: var(--space-2);
   -webkit-tap-highlight-color: transparent;
@@ -63,9 +64,23 @@
   border-radius: 2px;
 }
 
+/* Four formats side by side on a phone: "Video", without the kind of file (the button says it). */
+@media (max-width: 480px) { .format-end { display: none; } }
+/* The view switch is small, but takes a finger above and below it. */
+[data-platform="android"] .view-switch span { width: 32px; height: 26px; }
+[data-platform="android"] .view-switch .icon { width: 16px; height: 16px; }
+[data-platform="android"] .view-switch input { inset: -10px 0; height: auto; }
+/* The dots of a row's menu end where the search box does; the button around them reaches the screen's edge. */
+[data-platform="android"] .history-list:not(.is-pictures) li:not(.is-pending) .history-actions { margin-right: calc(-1 * var(--space-2)); }
+/* A finger's size for a photo's "large" button and a picture's menu. */
+[data-platform="android"] .slide-large { width: 44px; height: 44px; }
+[data-platform="android"] .is-pictures .history-actions { top: 0; right: 0; }
+[data-platform="android"] .is-pictures .history-actions .btn-icon { min-width: 48px; min-height: 48px; background: none; }
+[data-platform="android"] .is-pictures .history-actions .btn-icon .icon { padding: 5px; width: 28px; height: 28px; background: var(--scrim); border-radius: var(--radius-inner); }
 /* The queue's grips and the clip bar's ends are wide enough for a finger. */
 [data-platform="android"] .grip { width: 40px; margin-left: -12px; }
 [data-platform="android"] .clip-bar { --end: 24px; }
+[data-platform="android"] #clip-marks { margin-inline: 12px; }
 [data-platform="android"] .dialog-actions { flex-wrap: wrap; }
 /* An error's button ("Update engine and retry") goes under its message when both do not fit on one line. */
 [data-platform="android"] .field-msg { flex-wrap: wrap; }
@@ -76,8 +91,24 @@
 @media (max-width: 600px) {
   :root { --panel-pad: var(--space-2); }
   .url-row > .btn, .folder-row .btn { flex: none; }
+  /* While rows are selected their buttons take the title's place: nothing under them moves. */
+  .history-head:has(#history-unselect:not([hidden])) .section-title { display: none; }
+  .history-head:has(#history-unselect:not([hidden])) .history-head-actions { flex: 1; justify-content: space-between; margin-left: -12px; }
   .history-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .history-tools select { width: 100%; padding: 0 var(--space-half) 0 var(--space-1); font-size: var(--text-md); }
+  /* The arrow is drawn here: the system's own sits closer to the edge than the text, whatever the padding. Narrow phones get
+     less space at both sides, so the words still fit. */
+  .history-tools select {
+    --side: clamp(6px, (100vw - 340px) / 6, 12px);
+    --arm: var(--text-secondary) 42% 58%, transparent 58%;
+    width: 100%;
+    padding: 0 calc(var(--side) + 11px) 0 var(--side);
+    font-size: var(--text-md);
+    appearance: none;
+    background-image: linear-gradient(45deg, transparent 42%, var(--arm)), linear-gradient(-45deg, transparent 42%, var(--arm));
+    background-size: 5px 5px;
+    background-position: right calc(var(--side) + 4px) center, right var(--side) center;
+    background-repeat: no-repeat;
+  }
   /* "New (7)" too: the row still fits. */
   .playlist-actions:has(#playlist-new:not([hidden])) { flex: 1 1 100%; flex-wrap: nowrap; }
   .playlist-actions:has(#playlist-new:not([hidden])) .range-input { width: 6em; padding-inline: var(--space-1); }
@@ -91,3 +122,29 @@
   .recovery-text { flex: none; } /* a column: its 220px basis would become a height */
   .recovery-actions .btn { flex: 1; }
 }
+/* Several parts, a crop frame's corners and the subtitles' sides: a finger's size. */
+@media (max-width: 600px) {
+  .look-controls { grid-template-columns: minmax(0, 1fr); }
+  .stage, .stage canvas { height: auto; max-height: 260px; }
+  .stage { min-height: 180px; }
+  .mp3-edit, .pair-fields { grid-template-columns: minmax(0, 1fr); }
+  .mp3-cover { flex-direction: row; align-items: center; }
+  .mp3-picture { width: 96px; height: 96px; }
+}
+[data-platform="android"] .crop-corner { width: 44px; height: 44px; }
+[data-platform="android"] .crop-corner::before { inset: 15px; }
+[data-platform="android"] .crop-corner:is(.is-nw, .is-ne) { top: -22px; }
+[data-platform="android"] .crop-corner:is(.is-sw, .is-se) { bottom: -22px; }
+[data-platform="android"] .crop-corner:is(.is-nw, .is-sw) { left: -22px; }
+[data-platform="android"] .crop-corner:is(.is-ne, .is-se) { right: -22px; }
+[data-platform="android"] .sub-side { width: 36px; }
+[data-platform="android"] .sub-side::before { left: 15px; }
+[data-platform="android"] .sub-side.is-left { left: -26px; }
+[data-platform="android"] .sub-side.is-right { right: -26px; }
+[data-platform="android"] .swatch { width: 40px; height: 40px; }
+/* The player fills a phone's screen. */
+[data-platform="android"] .player:not(.slide-view) { width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: calc(var(--space-1) + var(--safe-area-inset-top, env(safe-area-inset-top))) var(--space-2) calc(var(--space-2) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom))); border: 0; border-radius: 0; overflow: auto; }
+[data-platform="android"] .player:not(.slide-view) .player-stage { flex: 1 1 auto; height: auto; min-height: 220px; margin-inline: calc(-1 * var(--space-2)); border-radius: 0; }
+[data-platform="android"] .player kbd { display: none; }
+[data-platform="android"] .player .player-times { flex: 1 0 100%; }
+[data-platform="android"] .player-more { margin-left: 0; }

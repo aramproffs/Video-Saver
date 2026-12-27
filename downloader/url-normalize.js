@@ -6,6 +6,8 @@ const { finalUrl } = require('./http');
 
 // The only parameters that change what a link points to.
 const KEEP = { youtube: ['v', 'list', 'search_query', 'sp', 'query'], tiktok: ['story_type'] };
+// These two only on the page that needs them: YouTube Music's search words, and whose stream an embedded live player shows.
+const KEEP_AT = { '/search': 'q', '/embed/live_stream': 'channel' };
 
 // vm.tiktok.com/@user is no short code (TikTok sends it to the home page): it is read as a www link.
 const isShort = (u) => (/^(vm|vt)\.tiktok\.com$/.test(u.hostname) && !u.pathname.startsWith('/@')) || (/(^|\.)tiktok\.com$/.test(u.hostname) && /^\/t\//.test(u.pathname));
@@ -20,8 +22,18 @@ async function sharedPost(u) {
   return /(^|\.)(facebook|instagram)\.com$/.test(to.hostname) && to.pathname.length > 1 && !/^\/(accounts\/)?login/.test(to.pathname) ? to : u;
 }
 
+// A link copied from a page may go through that page's own site first: the address it leads to, else ''.
+function inside({ hostname, pathname, searchParams: q }) {
+  const to = /(^|\.)youtube\.com$/.test(hostname) && pathname === '/redirect' ? q.get('q')
+    : /^lm?\.(facebook|instagram|messenger)\.com$/.test(hostname) ? q.get('u')
+    : /^(www\.)?google\.[a-z.]+$/.test(hostname) && pathname === '/url' ? q.get('url') || q.get('q')
+    : '';
+  return /^https?:\/\/[^/]/i.test(to || '') ? to : '';
+}
+
 async function normalizeUrl(link) {
   let u = new URL(link);
+  if (inside(u)) return normalizeUrl(inside(u));
   if (isShort(u)) u = new URL(await finalUrl(u.href));
   else if (isShare(u)) u = await sharedPost(u);
   u.hash = '';
@@ -44,7 +56,7 @@ async function normalizeUrl(link) {
   }
   if (site) {
     u.protocol = 'https:';
-    u.search = new URLSearchParams([...u.searchParams].filter(([k]) => KEEP[site].includes(k))).toString();
+    u.search = new URLSearchParams([...u.searchParams].filter(([k]) => KEEP[site].includes(k) || (site === 'youtube' && KEEP_AT[u.pathname.replace(/\/$/, '')] === k))).toString();
   }
   return u.href;
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hold the app icon: "Paste link" opens the app with the copied link (VideoSharePlugin.kt). -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="paste"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_paste"
+        android:shortcutShortLabel="@string/shortcut_paste"
+        android:shortcutLongLabel="@string/shortcut_paste">
+        <intent
+            android:action="app.videosaver.android.PASTE"
+            android:targetPackage="app.videosaver.android"
+            android:targetClass="app.videosaver.android.MainActivity" />
+    </shortcut>
+</shortcuts>

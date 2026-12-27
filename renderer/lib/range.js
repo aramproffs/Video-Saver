@@ -14,6 +14,17 @@ export function parseRange(text) {
   return ranges;
 }
 
+// Those numbers as the box takes them: [1, 2, 3, 8] is "1-3, 8-8" (a lone "8" would mean the first 8).
+export function rangeText(numbers) {
+  const parts = [];
+  for (const n of numbers) {
+    const last = parts.at(-1);
+    if (last && last[1] === n - 1) last[1] = n;
+    else parts.push([n, n]);
+  }
+  return parts.map((p) => p.join('-')).join(', ');
+}
+
 export const inRange = (ranges, n) => ranges.some(([from, to]) => n >= from && n <= to);
 
 export const RANGE_ERROR = 'Type a number (10) or a range (4-7).';

@@ -23,6 +23,7 @@ export const isSingle = (info) => info?.kind === 'video' || info?.kind === 'slid
 const active = () => (on || once) && base;
 export const infos = () => (active() ? bars.flatMap((b) => b.info || []) : []);
 export const loading = () => active() && bars.some((b) => b.token);
+export const expects = () => waiting.length > 0; // more links of the same paste are still to come
 
 export function init(handlers) {
   app = handlers;
@@ -91,7 +92,7 @@ export function pour() {
 // say why in a bar of its own. '' when each has been tried, none waits, or there is no connection to load any.
 export function next(url, r) {
   if (!waiting.length) return '';
-  if (/^No network connection/.test(r.error)) return showToast('The other links load once this one does.'), '';
+  if (!navigator.onLine || /^No network connection/.test(r.error)) return showToast('The other links load once this one does.'), '';
   if (tries > 0) {
     tries--;
     waiting.push(url);

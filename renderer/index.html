@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data: vs-thumb: vs-media:; media-src 'self' vs-sound: vs-media: blob:; style-src 'self'; script-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: http: data: vs-thumb: vs-media:; media-src 'self' vs-sound: vs-media: vs-watch: blob:; style-src 'self'; script-src 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Media Saver</title>
   <link rel="stylesheet" href="styles/tokens.css">
@@ -65,14 +65,25 @@
         <p class="hint switch-hint desktop-only" id="wide-hint">Recent downloads next to the form, scrolling on their own.</p>
         <label class="switch desktop-only not-mac"><span>Keep running in the tray</span><input type="checkbox" role="switch" data-pref="minimizeToTray" aria-describedby="tray-hint"></label>
         <p class="hint switch-hint desktop-only not-mac" id="tray-hint">Closing the window keeps downloads going. Quit from the tray icon.</p>
+        <!-- A bookmark that opens the browser's page here (main/browser-link.js) -->
+        <div class="field desktop-only" id="browser-field">
+          <span class="label" id="browser-label">One click from your browser</span>
+          <ol class="steps">
+            <li>Copy the button.</li>
+            <li>In your browser, add a bookmark. Name it "Save", and paste into its address.</li>
+            <li>On a video's page, click the bookmark. The first time, your browser asks if it may open Media Saver.</li>
+          </ol>
+          <div class="setting-actions"><button class="btn btn-secondary" id="browser-copy" type="button" aria-describedby="browser-label">Copy the button</button></div>
+          <p class="hint" id="browser-msg" role="status"></p>
+        </div>
       </section>
 
       <section class="settings-section" id="settings-accessibility" aria-labelledby="accessibility-title">
         <h3 class="settings-title" id="accessibility-title">Accessibility</h3>
         <label class="switch"><span>Several links at once</span><input type="checkbox" role="switch" data-pref="multiLinks" aria-describedby="multi-links-hint"></label>
-        <p class="hint switch-hint" id="multi-links-hint">Another link bar appears each time you fill one, up to 10. Paste several links into the first bar and each one goes into its own bar. The options you choose apply to every link.</p>
+        <p class="hint switch-hint" id="multi-links-hint">Another link bar appears each time you fill one, up to 10. Paste several links into the first bar and each one goes into its own bar. More than 10 links always become one list. The options you choose apply to every link.</p>
         <label class="switch"><span>Files button in place of Paste</span><input type="checkbox" role="switch" data-pref="filesButton" aria-describedby="files-hint"></label>
-        <p class="hint switch-hint" id="files-hint">Open a video, picture or sound from this device to convert it, change its speed, sharpen it or remove music.</p>
+        <p class="hint switch-hint" id="files-hint">Open videos, pictures or sounds from this device to convert them, change their speed, sharpen them or remove music.</p>
         <div class="field" id="settings-folder">
           <span class="label" id="settings-folder-label">Save folder</span>
           <p class="settings-path" id="settings-folder-path"></p>
@@ -81,20 +92,6 @@
             <button class="btn btn-ghost" id="settings-folder-open" type="button">Open folder</button>
           </div>
         </div>
-        <div class="field" id="settings-names">
-          <label class="label" for="name-style">File names</label>
-          <select class="input" id="name-style" aria-describedby="name-style-hint">
-            <option value="title">Title</option>
-            <option value="channel">Channel - Title</option>
-            <option value="date">Date - Title</option>
-          </select>
-          <p class="hint" id="name-style-hint"></p>
-          <div class="field-msg" id="name-style-msg" role="alert"></div>
-        </div>
-        <label class="switch"><span>Artist and cover in MP3s</span><input type="checkbox" role="switch" data-pref="mp3Details" aria-describedby="mp3-details-hint"></label>
-        <p class="hint switch-hint" id="mp3-details-hint">Your player then shows who it is by and a picture. The title is always saved.</p>
-        <label class="switch"><span>Progress of the whole list</span><input type="checkbox" role="switch" data-pref="listProgress" aria-describedby="list-progress-hint"></label>
-        <p class="hint switch-hint" id="list-progress-hint">For playlists and several links, the bar shows how far all of them are. Off, it starts again for each video.</p>
       </section>
 
       <section class="settings-section" id="settings-notifications" aria-labelledby="notify-title">
@@ -176,20 +173,31 @@
 
       <section class="settings-section" aria-labelledby="cookie-title">
         <h3 class="settings-title" id="cookie-title">Sign-in cookies</h3>
-        <p class="hint">For private stories, private or age-restricted videos and posts that need a sign-in. Only YouTube, TikTok, Instagram, Facebook and X cookies are kept, on this device.</p>
+        <p class="hint">For private stories, private or age-restricted videos and posts that need a sign-in. Sign in here on the site's own page, or import cookies. They stay on this device, and only those of the sites in this list are kept.</p>
+        <ul class="sites" id="cookie-sites"></ul>
+        <div class="field" id="site-add-field">
+          <button class="btn btn-secondary" id="site-add" type="button">Add another site</button>
+          <form class="field" id="site-form" hidden>
+            <label class="label" for="site-input">Site address</label>
+            <div class="sound-row">
+              <input class="input" id="site-input" type="text" inputmode="url" placeholder="website.com" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="site-msg">
+              <button class="btn btn-secondary" type="submit">Add</button>
+            </div>
+          </form>
+          <div class="field-msg" id="site-msg" role="alert"></div>
+        </div>
         <div class="cookie-state">
           <p class="cookie-status" id="cookie-status" aria-live="polite"></p>
           <div class="setting-actions" id="cookie-actions" hidden>
-            <button class="btn btn-secondary" id="cookie-replace" type="button">Replace</button>
-            <button class="btn btn-ghost" id="cookie-clear" type="button">Clear</button>
+            <button class="btn btn-ghost" id="cookie-clear" type="button">Sign out of all</button>
           </div>
         </div>
         <!-- Clearing asks here: a dialog would close the Settings panel -->
         <div class="cookie-confirm" id="cookie-confirm" hidden>
-          <p>Clear the saved cookies? Private stories and private or age-restricted videos need them again.</p>
+          <p>Sign out of all sites here? Private stories and private or age-restricted videos then need a sign-in again.</p>
           <div class="setting-actions">
-            <button class="btn btn-danger" id="cookie-clear-yes" type="button">Clear cookies</button>
-            <button class="btn btn-secondary" id="cookie-clear-no" type="button">Keep them</button>
+            <button class="btn btn-danger" id="cookie-clear-yes" type="button">Sign out of all</button>
+            <button class="btn btn-secondary" id="cookie-clear-no" type="button">Stay signed in</button>
           </div>
         </div>
         <div class="field-msg" id="cookie-msg" role="alert"></div>
@@ -236,6 +244,54 @@
         <input id="backup-file" type="file" accept=".json,application/json" hidden>
       </section>
 
+      <section class="settings-section" id="settings-misc" aria-labelledby="misc-title">
+        <h3 class="settings-title" id="misc-title">Miscellaneous</h3>
+        <label class="switch"><span>Download as soon as a link is pasted</span><input type="checkbox" role="switch" data-pref="autoStart" aria-describedby="auto-start-hint"></label>
+        <p class="hint switch-hint" id="auto-start-hint">Single videos and posts start by themselves, with the format, quality and options you used last. Playlists, files and several links wait for you.</p>
+        <label class="switch"><span>Crop or turn</span><input type="checkbox" role="switch" data-pref="cropOption" aria-describedby="crop-option-hint"></label>
+        <p class="hint switch-hint" id="crop-option-hint">Shows Crop or turn under More options, to cut, turn or mirror a video's picture.</p>
+        <label class="switch"><span>Start with every new video ticked</span><input type="checkbox" role="switch" data-pref="tickNew" aria-describedby="tick-new-hint"></label>
+        <p class="hint switch-hint" id="tick-new-hint">A playlist or channel opens with all the videos you do not have yet ticked, instead of only its first one.</p>
+        <div class="field" id="settings-names">
+          <label class="label" for="name-style">File names</label>
+          <select class="input" id="name-style" aria-describedby="name-style-hint">
+            <option value="title">Title</option>
+            <option value="channel">Channel - Title</option>
+            <option value="date">Date - Title</option>
+          </select>
+          <p class="hint" id="name-style-hint"></p>
+          <div class="field-msg" id="name-style-msg" role="alert"></div>
+        </div>
+        <label class="switch"><span>Creator and cover in MP3s</span><input type="checkbox" role="switch" data-pref="mp3Details" aria-describedby="mp3-details-hint"></label>
+        <p class="hint switch-hint" id="mp3-details-hint">Your player then shows who it is by and a picture. The title is always saved. A video saved as audio also needs the creator box below.</p>
+        <label class="switch"><span>Creator box for videos saved as audio</span><input type="checkbox" role="switch" data-pref="creatorBox" aria-describedby="creator-box-hint"></label>
+        <p class="hint switch-hint" id="creator-box-hint">A box next to Title for the creator, who is saved with the thumbnail as the cover. Off, videos saved as audio get neither. Needs Creator and cover in MP3s.</p>
+        <label class="switch"><span>Progress of the whole list</span><input type="checkbox" role="switch" data-pref="listProgress" aria-describedby="list-progress-hint"></label>
+        <p class="hint switch-hint" id="list-progress-hint">For playlists and several links, the bar shows how far all of them are. Off, it starts again for each video.</p>
+        <fieldset class="field" id="at-once-field">
+          <legend class="label">Videos at once in a list</legend>
+          <div class="segmented" id="at-once">
+            <label class="segment"><input type="radio" name="at-once" value="1" aria-describedby="at-once-hint"><span>1</span></label>
+            <label class="segment"><input type="radio" name="at-once" value="2" aria-describedby="at-once-hint"><span>2</span></label>
+            <label class="segment"><input type="radio" name="at-once" value="3" aria-describedby="at-once-hint"><span>3</span></label>
+          </div>
+          <p class="hint" id="at-once-hint">More at once is faster with many short videos, but sites may slow you down sooner. Videos that are converted are always saved one at a time.</p>
+          <div class="field-msg" id="at-once-msg" role="alert"></div>
+        </fieldset>
+        <div class="field desktop-only" id="hotkey-field">
+          <span class="label" id="hotkey-label">Shortcut that works anywhere</span>
+          <div class="setting-row">
+            <p id="hotkey-keys" aria-live="polite"></p>
+            <div class="setting-actions">
+              <button class="btn btn-secondary" id="hotkey-set" type="button" aria-describedby="hotkey-label hotkey-hint"></button>
+              <button class="btn btn-ghost" id="hotkey-off" type="button" hidden>Remove</button>
+            </div>
+          </div>
+          <p class="hint" id="hotkey-hint">Opens Media Saver with the link you copied, from any program.</p>
+          <div class="field-msg" id="hotkey-msg" role="alert"></div>
+        </div>
+      </section>
+
       <section class="settings-section" aria-labelledby="about-title">
         <h3 class="settings-title" id="about-title">About</h3>
         <div class="setting-row">
@@ -259,6 +315,7 @@
       <div class="label-row">
         <label class="label" for="url">Link</label>
         <span class="badge" id="badge" hidden></span>
+        <span class="started" id="started" role="status" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M9 12l2 2l4 -4"/></svg><span>Started with your last choices</span></span>
         <span class="pasted" id="pasted" role="status" hidden><span></span><button class="btn btn-ghost label-action" type="button"></button></span>
       </div>
       <div class="url-row">
@@ -277,7 +334,7 @@
     </section>
 
     <section class="preview" id="preview" hidden aria-live="polite">
-      <div class="thumb"><img id="thumb" alt=""></div>
+      <div class="thumb"><img id="thumb" alt=""><button class="thumb-play" id="thumb-play" type="button" title="Watch it here" aria-label="Watch it here" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13 -8z"/></svg></button></div>
       <div class="preview-text">
         <p class="preview-title" id="preview-title" dir="auto"></p>
         <p class="preview-meta"><span id="preview-channel"></span><span id="preview-duration"></span></p>
@@ -290,7 +347,6 @@
     <div class="reading" id="reading" hidden role="status">
       <span class="spinner" aria-hidden="true"></span>
       <p>Still reading this link. Long lists and busy sites can take a minute.</p>
-      <button class="btn btn-ghost" id="reading-cancel" type="button">Cancel</button>
     </div>
 
     <!-- Settings > Accessibility > Several links at once: link bars 2 to 10, each with its preview (extra-links.js) -->
@@ -298,8 +354,8 @@
 
     <fieldset class="field" id="channel-images" hidden>
       <div class="channel-images-row">
-        <button class="btn btn-secondary" id="channel-avatar" type="button">Download profile picture</button>
-        <button class="btn btn-secondary" id="channel-banner" type="button">Download banner</button>
+        <button class="btn btn-secondary" id="channel-avatar" type="button"><span class="ci-word">Download</span><span>profile picture</span></button>
+        <button class="btn btn-secondary" id="channel-banner" type="button"><span class="ci-word">Download</span><span>banner</span></button>
       </div>
       <p class="hint" id="channel-images-hint"></p>
     </fieldset>
@@ -318,21 +374,54 @@
     <fieldset class="field group-start needs-info" id="format">
       <legend class="label">Format</legend>
       <div class="segmented" id="format-options">
-        <label class="segment"><input type="radio" name="format" value="mp4" checked><span>Video (MP4)</span></label>
-        <label class="segment"><input type="radio" name="format" value="mp3"><span>Audio (MP3)</span></label>
+        <label class="segment"><input type="radio" name="format" value="mp4" checked><span><span>Video<span class="format-end"> (MP4)</span></span></span></label>
+        <label class="segment"><input type="radio" name="format" value="mp3"><span><span>Audio<span class="format-end"> (MP3)</span></span></span></label>
         <label class="segment"><input type="radio" name="format" value="image"><span>Thumbnail</span></label>
       </div>
       <p class="hint" id="format-hint" aria-live="polite"></p>
     </fieldset>
 
-    <!-- An MP3's title and artist (mp3-details.js) -->
+    <!-- Audio: the sound, or only what is said in it, as subtitles or as text (format-picker.js). No label of its own: the
+         default window has no height to spare -->
+    <fieldset class="field needs-info" id="audio-kind" hidden>
+      <legend class="sr-only">Save the audio as</legend>
+      <div class="segmented" id="audio-kind-options">
+        <label class="segment"><input type="radio" name="audio-kind" value="mp3" checked><span><span>Sound<span class="format-end"> (MP3)</span></span></span></label>
+        <label class="segment"><input type="radio" name="audio-kind" value="srt" aria-describedby="sub-kind-hint"><span><span>Subtitles<span class="format-end"> (.srt)</span></span></span></label>
+        <label class="segment"><input type="radio" name="audio-kind" value="txt" aria-describedby="sub-kind-hint"><span><span>Plain text<span class="format-end"> (.txt)</span></span></span></label>
+      </div>
+    </fieldset>
+
+    <!-- Audio > Subtitles or Plain text: the languages (subtitle-files.js) -->
+    <section class="sub-files needs-info" id="sub-files" hidden>
+      <fieldset class="field">
+        <legend class="label">Languages</legend>
+        <div class="sub-langs" id="sub-langs"></div>
+        <div class="field-msg" id="sub-langs-msg" role="alert"></div>
+      </fieldset>
+      <!-- Next to what the choice is for: the way to subtitles in the video, or the text itself, to change and copy (text-box.js) -->
+      <div class="sub-more">
+        <p class="hint" id="sub-kind-hint"></p>
+        <button class="btn btn-secondary" id="subs-to-video" type="button">Put them in the video instead</button>
+        <button class="btn btn-secondary" id="text-show" type="button" aria-expanded="false" aria-controls="text-box" hidden>Show the text</button>
+      </div>
+      <div class="field" id="text-box" hidden>
+        <label class="label" for="text-edit">Text</label>
+        <textarea class="input text-edit" id="text-edit" dir="auto" spellcheck="false" autocomplete="off" aria-describedby="text-hint text-msg"></textarea>
+        <div class="field-msg" id="text-msg" role="alert"></div>
+        <button class="btn btn-secondary" id="text-copy" type="button">Copy all</button>
+        <p class="hint" id="text-hint">What you change here is only for copying. Download saves the text as it was.</p>
+      </div>
+    </section>
+
+    <!-- An MP3's title and creator (mp3-details.js) -->
     <section class="mp3-details needs-info" id="mp3-details" hidden>
       <div class="field">
         <label class="label" for="mp3-title">Title</label>
         <input class="input" id="mp3-title" type="text" autocomplete="off" spellcheck="false" aria-describedby="mp3-hint">
       </div>
       <div class="field" id="mp3-artist-field">
-        <label class="label" for="mp3-artist">Artist</label>
+        <label class="label" for="mp3-artist">Creator</label>
         <input class="input" id="mp3-artist" type="text" autocomplete="off" spellcheck="false" aria-describedby="mp3-hint">
       </div>
       <p class="hint" id="mp3-hint"></p>
@@ -359,10 +448,10 @@
       <p class="hint" id="quality-hint" aria-live="polite"></p>
     </fieldset>
 
-    <details class="more needs-info" id="more-options">
+    <div class="needs-info" id="more-wrap">
+    <details class="more" id="more-options">
       <summary>
         <span class="label">More options</span>
-        <span class="more-set" id="more-set"></span>
         <svg class="icon more-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6l6 -6"/></svg>
       </summary>
       <div class="more-body">
@@ -414,6 +503,41 @@
       <div class="field-msg" id="slide-times-msg" role="alert"></div>
     </div>
 
+    <!-- Videos with dubbed sound (language-picker.js) -->
+    <div class="field" id="language-section" hidden>
+      <label class="label" for="language">Spoken language</label>
+      <select class="input" id="language" aria-describedby="language-hint"></select>
+      <p class="hint" id="language-hint"></p>
+    </div>
+
+    <!-- Files on this device only (everywhere-option.js) -->
+    <section class="field" id="everywhere-section" hidden>
+      <label class="check"><input type="checkbox" id="everywhere" aria-describedby="everywhere-hint"><span>Open in every player and editor</span></label>
+      <p class="hint" id="everywhere-hint"></p>
+    </section>
+
+    <!-- The picture turned, mirrored or cut (crop-option.js) -->
+    <section class="field" id="crop-section" hidden>
+      <label class="check"><input type="checkbox" id="crop-on" aria-describedby="crop-hint"><span>Crop or turn</span></label>
+      <div class="crop-fields" id="crop-fields" hidden>
+        <div class="segmented" id="crop-shape" role="radiogroup" aria-label="Shape">
+          <label class="segment"><input type="radio" name="crop-shape" value="all" checked><span>As it is</span></label>
+          <label class="segment"><input type="radio" name="crop-shape" value="tall"><span>Vertical 9:16</span></label>
+          <label class="segment"><input type="radio" name="crop-shape" value="square"><span>Square</span></label>
+          <label class="segment"><input type="radio" name="crop-shape" value="free"><span>Free</span></label>
+        </div>
+        <div class="stage" id="crop-stage"></div>
+        <div class="stage-moment" id="crop-moment-row"><label class="hint" for="crop-moment">Look at another moment</label><div><input class="range" id="crop-moment" type="range" min="0" max="100" value="33"><div class="time-marks" id="crop-marks" aria-hidden="true"></div></div></div>
+        <div class="setting-actions">
+          <button class="btn btn-secondary" id="crop-left" type="button">Turn left</button>
+          <button class="btn btn-secondary" id="crop-right" type="button">Turn right</button>
+          <button class="btn btn-secondary" id="crop-mirror" type="button" aria-pressed="false">Mirror</button>
+        </div>
+        <input type="hidden" id="crop-state">
+        <p class="hint" id="crop-hint"></p>
+      </div>
+    </section>
+
     <div class="field" id="speed-section">
       <label class="label" for="speed">Playback speed</label>
       <select class="input" id="speed" aria-describedby="speed-hint">
@@ -439,7 +563,14 @@
           <button class="help-btn" id="music-help-btn" type="button" aria-label="About Remove music" aria-describedby="music-help">?</button>
           <span class="help-tip" id="music-help" role="tooltip">Keeps voices and speech and removes the background music from the saved video or MP3, using an AI model (UVR-MDX-NET Voc_FT) that runs on this device. Nothing is uploaded. Memory use is set in Settings &gt; Music remover.</span>
         </span>
+        <button class="btn btn-secondary btn-small" id="music-listen" type="button" aria-describedby="music-listen-hint" hidden><span class="spinner" aria-hidden="true"></span><span>Listen</span></button>
+        <span class="hint" id="music-listen-hint" role="status"></span>
       </div>
+    </section>
+
+    <section class="field" id="loud-section" hidden>
+      <label class="check"><input type="checkbox" id="loud" aria-describedby="loud-hint"><span>Same volume for all MP3s</span></label>
+      <p class="hint" id="loud-hint" hidden>Quiet and loud ones are brought to the level most music apps use. Kept for your next MP3s.</p>
     </section>
 
     <section class="field" id="subs-section" hidden>
@@ -453,14 +584,21 @@
           <legend class="label">Save as
             <span class="help">
               <button class="help-btn" id="subs-help-btn" type="button" aria-label="About the subtitle options" aria-describedby="subs-help">?</button>
-              <span class="help-tip" id="subs-help" role="tooltip">Embedded: captions are stored inside the MP4 and can be switched on or off in your player. Separate .srt: captions are saved as their own file next to the video.</span>
+              <span class="help-tip" id="subs-help" role="tooltip">Embedded: captions are stored inside the MP4 and can be switched on or off in your player. Separate .srt: captions are saved as their own file next to the video. In the video: captions are drawn into its picture, so every app shows them, and they cannot be switched off.</span>
             </span>
           </legend>
           <div class="segmented" id="subs-mode">
             <label class="segment"><input type="radio" name="subs-mode" value="srt" checked><span>Separate .srt file</span></label>
             <label class="segment"><input type="radio" name="subs-mode" value="embed"><span>Embed in video</span></label>
+            <label class="segment"><input type="radio" name="subs-mode" value="burn"><span>In the video</span></label>
           </div>
         </fieldset>
+        <!-- How they look, on a picture of the video (burn-look.js) -->
+        <div class="burn" id="burn" hidden>
+          <div class="stage" id="burn-stage"></div>
+          <p class="hint">Drag the words to move them, or their sides to make them wider or narrower.</p>
+          <div id="burn-controls"></div>
+        </div>
       </div>
       <p class="hint" id="subs-hint"></p>
     </section>
@@ -477,15 +615,26 @@
         <label class="label" for="clip-chapter">Chapter</label>
         <select class="input" id="clip-chapter"></select>
       </div>
+      <!-- A word of its subtitles: the clip starts where it is said (word-search.js) -->
+      <div class="field" id="words" hidden>
+        <label class="label" for="words-find">Find what is said</label>
+        <input class="input" id="words-find" type="search" placeholder="A word or a few" autocomplete="off" spellcheck="false" aria-describedby="words-hint">
+        <p class="hint" id="words-hint" role="status"></p>
+        <ul class="words-list" id="words-list" hidden></ul>
+      </div>
+      <!-- The picture at the end that was moved last, large -->
+      <div class="stage clip-stage" id="clip-stage" hidden><span class="stage-time" id="clip-stage-time"></span></div>
       <!-- The video as a bar with its frames; the two ends are the clip's Start and End (clip-bar.js) -->
       <div class="clip-bar" id="clip-bar" hidden>
         <div class="clip-frames" id="clip-frames" aria-hidden="true"></div>
         <div class="clip-part" id="clip-part" aria-hidden="true"></div>
+        <div class="clip-others" id="clip-others" aria-hidden="true"></div>
         <div class="clip-ticks" id="clip-ticks" aria-hidden="true"></div>
         <input type="range" id="clip-from" aria-label="Clip start">
         <input type="range" id="clip-to" aria-label="Clip end">
         <div class="clip-peek" id="clip-peek" aria-hidden="true" hidden><div id="clip-peek-frame"></div><span id="clip-peek-time"></span></div>
       </div>
+      <div class="time-marks" id="clip-marks" aria-hidden="true" hidden></div>
       <div class="clip-row" id="clip-fields" hidden>
         <div class="field">
           <label class="label" for="clip-start">Start</label>
@@ -496,6 +645,27 @@
           <input class="input" id="clip-end" type="text" placeholder="1:30" autocomplete="off" aria-describedby="clip-hint clip-msg">
         </div>
       </div>
+      <!-- Several parts of the video: the bar and the fields are the chosen one's (clip-parts.js) -->
+      <div class="field" id="parts" hidden>
+        <ol class="parts-list" id="parts-list" hidden></ol>
+        <button class="btn btn-secondary" id="parts-add" type="button">Add another part</button>
+        <input type="hidden" id="parts-state">
+      </div>
+      <fieldset class="field" id="parts-join" hidden>
+        <legend class="label">Save them as</legend>
+        <div class="segmented" id="parts-join-options">
+          <label class="segment"><input type="radio" name="parts-join" value="files" checked><span>A file for each part</span></label>
+          <label class="segment"><input type="radio" name="parts-join" value="one"><span id="parts-one">One video</span></label>
+        </div>
+      </fieldset>
+      <label class="check" id="fade-row" hidden><input type="checkbox" id="fade"><span>Fade the sound in and out</span></label>
+      <fieldset class="field" id="clip-kind" hidden>
+        <legend class="label">Save the clip as</legend>
+        <div class="segmented" id="clip-kind-options">
+          <label class="segment"><input type="radio" name="clip-kind" value="mp4" checked><span>Video (MP4)</span></label>
+          <label class="segment"><input type="radio" name="clip-kind" value="gif" aria-describedby="clip-hint"><span>GIF</span></label>
+        </div>
+      </fieldset>
       <p class="hint" id="clip-hint"></p>
       <div class="field-msg" id="clip-msg" role="alert"></div>
     </section>
@@ -519,6 +689,7 @@
     </fieldset>
       </div>
     </details>
+    </div>
 
     <section class="playlist group-start" id="playlist" hidden>
       <div class="playlist-head">
@@ -540,7 +711,12 @@
         <span class="hint" id="playlist-rest-text" aria-live="polite"></span>
         <button class="btn btn-ghost" id="playlist-rest-button" type="button"><span class="spinner" aria-hidden="true"></span><span></span></button>
       </p>
-      <input class="input playlist-find" id="playlist-find" type="search" placeholder="Find in this list" aria-label="Find in this list" autocomplete="off" spellcheck="false" hidden>
+      <div class="playlist-tools" id="playlist-tools" hidden>
+        <input class="input playlist-find" id="playlist-find" type="search" placeholder="Find in this list" aria-label="Find in this list" autocomplete="off" spellcheck="false">
+        <select class="input" id="playlist-sort" aria-label="Order of the list">
+          <option value="">As listed</option><option value="views">Most viewed</option><option value="long">Longest</option><option value="short">Shortest</option>
+        </select>
+      </div>
       <p class="hint" id="playlist-none-found" aria-live="polite"></p>
       <ul class="playlist-list" id="playlist-list"></ul>
       <button class="btn btn-secondary" id="playlist-more" type="button" hidden>
@@ -602,6 +778,8 @@
           <div class="progress-foot">
             <span id="progress-stats"></span>
             <div class="progress-actions">
+              <!-- Desktop, for this one time (when-done.js; next to a recording while nothing else runs) -->
+              <button class="btn btn-secondary when-done" id="when-done" type="button" title="When everything is finished" aria-haspopup="true" hidden><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 6a7.75 7.75 0 1 0 10 0"/><path d="M12 4l0 8"/></svg><span></span></button>
               <button class="btn btn-secondary" id="pause" type="button">Pause</button>
               <button class="btn btn-secondary" id="cancel" type="button">Cancel</button>
             </div>
@@ -626,25 +804,23 @@
       <div class="result-actions" id="result-actions"></div>
     </section>
 
+    <!-- Live streams being recorded, next to the downloads (recorder.js; at the top of the right column in two columns) -->
+    <section class="queue recordings" id="recordings" hidden aria-labelledby="recordings-title">
+      <div class="queue-head" id="recordings-head"><h2 class="label" id="recordings-title">Recording</h2></div>
+      <ul class="queue-list" id="recordings-list"></ul>
+    </section>
+
     <!-- Downloads waiting for the running one (renderer/components/queue.js; over Recent downloads in two columns: wide-layout.js) -->
     <section class="queue" id="queue" hidden aria-labelledby="queue-title">
       <div class="queue-head" id="queue-head">
         <h2 class="label" id="queue-title">Up next</h2>
         <!-- Start: only for downloads kept from the last time the app was open -->
         <button class="btn btn-secondary" id="queue-start" type="button" hidden>Start</button>
+        <button class="btn btn-secondary" id="queue-retry" type="button" hidden>Retry all</button>
         <button class="btn btn-ghost" id="queue-clear" type="button">Clear all</button>
       </div>
       <ul class="queue-list" id="queue-list"></ul>
       <p class="hint" id="queue-kept">Kept if you close the app.</p>
-      <!-- Desktop, for this one time (when-done.js) -->
-      <div class="when-done" id="when-done" hidden>
-        <label class="label" for="when-done-choice">When everything is finished</label>
-        <select class="input" id="when-done-choice">
-          <option value="">Do nothing</option>
-          <option value="sleep">Sleep</option>
-          <option value="shutdown">Shut down</option>
-        </select>
-      </div>
     </section>
     </div>
 
@@ -661,6 +837,10 @@
         <div class="history-head">
           <h2 class="section-title" id="history-label">Recent downloads</h2>
           <div class="history-head-actions">
+            <div class="view-switch" id="history-view" role="radiogroup" aria-label="Show downloads as" hidden>
+              <label title="List"><input type="radio" name="history-view" value="list" aria-label="List"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l11 0"/><path d="M9 12l11 0"/><path d="M9 18l11 0"/><path d="M5 6l0 .01"/><path d="M5 12l0 .01"/><path d="M5 18l0 .01"/></svg></span></label>
+              <label title="Pictures"><input type="radio" name="history-view" value="pictures" aria-label="Pictures"><span><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M14 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M4 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/><path d="M14 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z"/></svg></span></label>
+            </div>
             <select class="input history-sort" id="history-sort" aria-label="Sort by" hidden>
               <option value="newest">Newest first</option><option value="largest">Largest first</option><option value="name">By name</option>
             </select>
@@ -670,9 +850,9 @@
           </div>
         </div>
         <div class="history-tools" id="history-tools" hidden>
-          <input class="input" id="history-search" type="search" placeholder="Name, title or site" aria-label="Search downloads by name, title or site" autocomplete="off">
+          <input class="input" id="history-search" type="search" placeholder="Name, channel or site" aria-label="Search downloads by name, title, channel or site" autocomplete="off">
           <select class="input" id="history-format" aria-label="Format">
-            <option value="">All formats</option><option value="mp4">MP4</option><option value="mp3">MP3</option><option value="image">Image</option><option value="slideshow">Slideshow</option><option value="missing">Missing files</option>
+            <option value="">All formats</option><option value="mp4">MP4</option><option value="mp3">MP3</option><option value="image">Image</option><option value="slideshow">Slideshow</option><option value="subs">Subtitles</option><option value="missing">Missing files</option>
           </select>
           <select class="input" id="history-date" aria-label="Date">
             <option value="">All dates</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option>
@@ -704,16 +884,48 @@
     <!-- Save folder > Change (desktop): the folders used last (folder-picker.js) -->
     <div class="menu folder-menu" id="folder-menu" popover></div>
 
+    <!-- "When everything is finished" -->
+    <div class="menu" id="when-menu" popover aria-labelledby="when-title">
+      <p class="menu-title" id="when-title">When everything is finished</p>
+      <button class="menu-item" type="button" data-then=""><span>Do nothing</span></button>
+      <button class="menu-item" type="button" data-then="sleep"><span>Sleep</span></button>
+      <button class="menu-item" type="button" data-then="shutdown"><span>Shut down</span></button>
+    </div>
+
+    <!-- "Move to folder" (desktop): the folders used last (move-menu.js) -->
+    <div class="menu folder-menu" id="move-menu" popover></div>
+
+    <!-- The same for a row among several selected ones: all of them (history.js) -->
+    <div class="menu" id="many-menu" popover>
+      <button class="menu-item" id="many-join" type="button"><span></span></button>
+      <button class="menu-item" id="many-mp3" type="button"><span></span></button>
+      <button class="menu-item" id="many-edit" type="button"><span></span></button>
+      <button class="menu-item" id="many-rename" type="button"><span></span></button>
+      <button class="menu-item" id="many-move" type="button"><span></span></button>
+      <hr>
+      <button class="menu-item" id="many-again" type="button"><span></span></button>
+      <hr>
+      <button class="menu-item" id="many-remove" type="button"><span></span></button>
+      <button class="menu-item" id="many-delete" type="button"><span></span><kbd class="desktop-only">Del</kbd></button>
+    </div>
+
     <div class="menu" id="row-menu" popover>
       <!-- Open and Show in folder: on a right-click (a long press), or when the row has no room for their icons -->
-      <button class="menu-item" id="menu-open" type="button" hidden><span>Open</span><kbd class="desktop-only">Enter</kbd></button>
+      <button class="menu-item" id="menu-open" type="button" hidden><span>Open</span></button>
       <button class="menu-item" id="menu-folder" type="button" hidden><span>Show in folder</span></button>
-      <button class="menu-item" id="menu-play" type="button" hidden><span></span><kbd>Space</kbd></button>
+      <button class="menu-item" id="menu-play" type="button" hidden><span></span><kbd class="desktop-only">Enter</kbd></button>
+      <button class="menu-item" id="menu-gallery" type="button" hidden><span>View in gallery</span></button>
       <button class="menu-item" id="menu-find" type="button" hidden><span>Find the file…</span></button>
+      <button class="menu-item" id="menu-find-all" type="button" hidden><span>Find all in a folder…</span></button>
       <button class="menu-item" id="menu-send" type="button"><span></span><kbd class="desktop-only"></kbd></button>
+      <button class="menu-item desktop-only" id="menu-phone" type="button"><span>Send to your phone…</span></button>
+      <button class="menu-item desktop-only" id="menu-with" type="button"><span>Open with…</span></button>
       <hr>
       <button class="menu-item" id="menu-edit" type="button"><span>Trim or edit…</span></button>
+      <button class="menu-item" id="menu-thumb" type="button"><span>Set thumbnail…</span></button>
+      <button class="menu-item" id="menu-mp3" type="button"><span>MP3 details…</span></button>
       <button class="menu-item" id="menu-rename" type="button"><span>Rename</span><kbd class="desktop-only">F2</kbd></button>
+      <button class="menu-item desktop-only" id="menu-move" type="button"><span>Move to folder…</span></button>
       <button class="menu-item" id="menu-redownload" type="button"><span>Re-download</span></button>
       <button class="menu-item" id="menu-again" type="button"><span>Re-download as…</span></button>
       <button class="menu-item" id="menu-copy" type="button"><span>Copy link</span></button>
@@ -742,19 +954,132 @@
       <button class="btn btn-ghost btn-icon" id="player-close" type="button" title="Close (Esc)" aria-label="Close"></button>
     </div>
     <div class="player-stage" id="player-stage"></div>
+    <!-- A clip cut while it plays, and the picture on screen -->
+    <div class="player-cut" id="player-cut" hidden>
+      <div class="player-track" id="player-track" aria-hidden="true"><i></i></div>
+      <button class="btn btn-secondary" id="player-from" type="button"><span>Start here</span><kbd>I</kbd></button>
+      <button class="btn btn-secondary" id="player-to" type="button"><span>End here</span><kbd>O</kbd></button>
+      <span class="player-times" id="player-times" aria-live="polite"></span>
+      <button class="btn btn-primary" id="player-clip" type="button" hidden><span>Save clip</span></button>
+      <button class="btn btn-secondary" id="player-picture" type="button">Save this picture</button>
+      <button class="btn btn-secondary" id="player-thumb" type="button">Use as thumbnail</button>
+    </div>
     <div class="player-actions">
       <button class="btn btn-secondary" id="player-open" type="button"></button>
+      <button class="btn btn-secondary" id="player-gallery" type="button" hidden>View in gallery</button>
       <button class="btn btn-secondary" id="player-folder" type="button">Show in folder</button>
       <button class="btn btn-secondary" id="player-edit" type="button">Trim or edit</button>
+      <div class="player-more" id="player-more">
+        <label class="check" id="player-next-row"><input type="checkbox" id="player-next"><span>Then play the next one</span></label>
+        <select class="input" id="player-subs" aria-label="Subtitles" hidden></select>
+        <button class="btn btn-secondary" id="player-look" type="button" popovertarget="look-menu" hidden>Subtitle look</button>
+      </div>
+      <p class="hint player-note" id="player-note" hidden>A small copy plays straight from the site. Nothing is saved until you press Download.</p>
     </div>
+    <!-- How the player's subtitles look: the same as in the picture (lib/sub-look.js) -->
+    <div class="menu look-menu" id="look-menu" popover aria-label="Subtitle look"><p class="hint">Drag the words on the video to move them, or their sides to make them wider.</p><div id="look-controls"></div></div>
+  </dialog>
+
+  <!-- "Rename 4…" (rename-many.js) -->
+  <dialog class="dialog dialog-wide" id="rename-many" aria-labelledby="rename-many-title">
+    <form id="rename-many-form" method="dialog">
+      <h2 class="dialog-title" id="rename-many-title"></h2>
+      <div class="pair-fields">
+        <div class="field"><label class="label" for="rename-find">Find</label><input class="input" id="rename-find" type="text" autocomplete="off" spellcheck="false" aria-describedby="rename-many-hint"></div>
+        <div class="field"><label class="label" for="rename-with">Replace with</label><input class="input" id="rename-with" type="text" autocomplete="off" spellcheck="false" placeholder="Nothing"></div>
+      </div>
+      <p class="hint" id="rename-many-hint" aria-live="polite"></p>
+      <ul class="names-list" id="rename-many-list" tabindex="0" aria-label="The new names"></ul>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="rename-many-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="rename-many-ok" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- "MP3 details…" (mp3-dialog.js) -->
+  <dialog class="dialog dialog-wide" id="mp3-dialog" aria-labelledby="mp3-dialog-title" aria-describedby="mp3-dialog-file">
+    <form id="mp3-form" method="dialog">
+      <h2 class="dialog-title" id="mp3-dialog-title">MP3 details</h2>
+      <p class="hint" id="mp3-dialog-file" dir="auto"></p>
+      <div class="mp3-edit">
+        <div class="mp3-cover">
+          <div class="mp3-picture" id="mp3-picture"></div>
+          <button class="btn btn-secondary" id="mp3-choose" type="button">Change picture</button>
+          <input id="mp3-file" type="file" accept="image/*" hidden>
+        </div>
+        <div class="mp3-fields">
+          <div class="field"><label class="label" for="edit-title">Title</label><input class="input" id="edit-title" type="text" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label class="label" for="edit-creator">Creator</label><input class="input" id="edit-creator" type="text" autocomplete="off" spellcheck="false"></div>
+          <div class="field"><label class="label" for="edit-album">Album</label><input class="input" id="edit-album" type="text" autocomplete="off" spellcheck="false"></div>
+        </div>
+      </div>
+      <div class="field-msg" id="mp3-dialog-msg" role="alert"></div>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="mp3-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="mp3-save" type="submit"><span class="spinner" aria-hidden="true"></span><span>Save</span></button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- "Send to your phone…" (phone-dialog.js) -->
+  <dialog class="dialog dialog-wide" id="phone-dialog" aria-labelledby="phone-title" aria-describedby="phone-file">
+    <h2 class="dialog-title" id="phone-title">Send to your phone</h2>
+    <p class="hint" id="phone-file" dir="auto"></p>
+    <div class="phone-share">
+      <div class="phone-code" id="phone-code"></div>
+      <div>
+        <ol class="steps">
+          <li>Connect your phone to the same Wi-Fi as this computer.</li>
+          <li>Point its camera at this code.</li>
+          <li>Open the link and save the file.</li>
+        </ol>
+        <p class="phone-state" id="phone-state" role="status"></p>
+      </div>
+    </div>
+    <p class="hint" id="phone-help">The page does not open? Both must be on the same Wi-Fi.<span class="not-mac"> Windows may also ask whether Media Saver may use your network: allow it.</span></p>
+    <div class="dialog-actions"><button class="btn btn-secondary" id="phone-stop" type="button">Stop sharing</button></div>
+  </dialog>
+
+  <!-- A photo of a post, large, before it is picked (slide-viewer.js) -->
+  <dialog class="dialog player slide-view" id="slide-view" aria-labelledby="slide-view-title" tabindex="-1">
+    <div class="player-head">
+      <h2 class="dialog-title" id="slide-view-title"></h2>
+      <button class="btn btn-ghost btn-icon" id="slide-view-close" type="button" title="Close (Esc)" aria-label="Close"></button>
+    </div>
+    <div class="player-stage" id="slide-view-stage"></div>
+    <div class="player-actions">
+      <button class="btn btn-secondary" id="slide-view-before" type="button">Previous</button>
+      <button class="btn btn-secondary" id="slide-view-after" type="button">Next</button>
+      <label class="check"><input type="checkbox" id="slide-view-pick"><span>Save this one</span></label>
+    </div>
+  </dialog>
+
+  <!-- "Join 3 into one video": their order and the name (join-dialog.js) -->
+  <dialog class="dialog" id="join-dialog" aria-labelledby="join-title" aria-describedby="join-hint">
+    <form id="join-form" class="field" method="dialog">
+      <h2 class="dialog-title" id="join-title"></h2>
+      <p class="hint" id="join-hint">They play one after another, in this order and in the size of the first one. Joining converts them, so it takes a while. The files stay as they are.</p>
+      <ol class="join-list" id="join-list"></ol>
+      <label class="label" for="join-name">File name</label>
+      <div class="input-affix">
+        <input class="input" id="join-name" type="text" spellcheck="false" autocomplete="off">
+        <span class="input-suffix">.mp4</span>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn btn-secondary" id="join-cancel" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Join</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog class="dialog" id="rename-dialog" aria-labelledby="rename-title">
     <form id="rename-form" class="field" method="dialog">
       <h2 class="dialog-title" id="rename-title">Rename file</h2>
+      <p class="hint" id="rename-hint" hidden>Media Saver cannot find this file, so only its name in Recent downloads changes.</p>
       <label class="label" for="rename-input">File name</label>
       <div class="input-affix">
-        <input class="input" id="rename-input" type="text" spellcheck="false" autocomplete="off" aria-describedby="rename-msg">
+        <input class="input" id="rename-input" type="text" spellcheck="false" autocomplete="off" aria-describedby="rename-hint rename-msg">
         <span class="input-suffix" id="rename-ext"></span>
       </div>
       <div class="field-msg" id="rename-msg" role="alert"></div>

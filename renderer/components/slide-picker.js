@@ -1,5 +1,6 @@
-import { $, h, helpTip } from '../lib/dom.js';
-import { parseRange, inRange, RANGE_ERROR } from '../lib/range.js';
+import { $, h, helpTip, icons } from '../lib/dom.js';
+import { parseRange, inRange, rangeText, RANGE_ERROR } from '../lib/range.js';
+import * as viewer from './slide-viewer.js';
 
 // TikTok slideshows: the slides as a grid of checkboxes (all picked at first), Select all / none and the
 // "select by number" box, so only some images are saved or put in the video.
@@ -42,7 +43,8 @@ export function show(info) {
       const img = h('img', { src, alt: '', loading: 'lazy' });
       img.addEventListener('error', () => (img.style.visibility = 'hidden'));
       const name = `${videos.includes(i) ? 'Video' : 'Image'} ${i + 1}`;
-      return h('li', {}, h('label', { className: 'slide', title: name }, inputs[i], img, h('span', { className: 'slide-number', textContent: videos.includes(i) ? name : String(i + 1) })));
+      const large = h('button', { className: 'slide-large', type: 'button', innerHTML: icons.zoom, title: 'See it large', ariaLabel: `See ${name} large`, onclick: () => viewer.open(i, { urls, inputs }, (n) => `${videos.includes(n) ? 'Video' : 'Image'} ${n + 1}`) });
+      return h('li', {}, h('label', { className: 'slide', title: name }, inputs[i], img, h('span', { className: 'slide-number', textContent: videos.includes(i) ? name : String(i + 1) })), large);
     })
   );
   for (const x of inputs) x.addEventListener('change', updateCount);
@@ -50,6 +52,13 @@ export function show(info) {
   msg.textContent = '';
   root.hidden = hidden || !inputs.length;
   if (inputs.length) updateCount();
+}
+
+// Only these slides, by number (a waiting download that is changed).
+export function pickNumbers(numbers) {
+  range.value = rangeText(numbers);
+  range.dispatchEvent(new Event('change'));
+  range.value = '';
 }
 
 // Hidden while saving only the sound.

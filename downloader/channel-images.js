@@ -19,6 +19,14 @@ function youtubeImages(raw) {
   return avatar || banner ? { id: raw.channel_id || raw.id, name: raw.channel || raw.uploader || raw.id, avatar, banner } : null;
 }
 
+// A channel may have a video in place of its banner image, which yt-dlp does not tell: the video's link, or ''.
+// (The cookie skips YouTube's consent page, which the EU gets first.)
+async function bannerVideo(channelId) {
+  const page = await http.text(`https://www.youtube.com/channel/${channelId}`, { cookie: 'SOCS=CAI', referer: 'https://www.youtube.com/' });
+  const id = page.match(/"videoBannerViewModel":.{0,4000}?"watchEndpoint":\{"videoId":"([\w-]{11})"/s)?.[1];
+  return id ? `https://www.youtube.com/watch?v=${id}` : '';
+}
+
 async function tiktokImages(url) {
   const user = new URL(url).pathname.match(/^\/@([^/]+)/)[1];
   const u = scopeOf(await http.text(`https://www.tiktok.com/@${user}`))['webapp.user-detail']?.userInfo?.user;
@@ -54,4 +62,4 @@ function downloadChannelImage(c, opts, dir, onProgress) {
   return { promise, cancel: () => stop('cancel'), pause: () => stop('pause'), marker: base };
 }
 
-module.exports = { youtubeImages, tiktokImages, downloadChannelImage };
+module.exports = { youtubeImages, bannerVideo, tiktokImages, downloadChannelImage };

@@ -9,7 +9,7 @@ const FAILED = 'Could not cut this video into its chapters.';
 
 // name: the video's, without a "(1)" its own file may have; tmp: where ffmpeg writes. chapters: [{ title, start, end }] in the video's seconds; speed: the file plays that much faster. kept: file names an
 // earlier, interrupted run made, which are written again. onFile(name): a file about to be written. mp3: its tags
-// (mp3-tags.js), or null for a video. Resolves [{ file, name, title, clip }].
+// (mp3-tags.js), or null for a video. Resolves [{ file, name, title, clip, length }].
 function splitChapters(file, chapters, { dir, name: video, tmp, speed, mp3, kept, onFile, onProgress }) {
   const ext = path.extname(file).slice(1);
   let step = null;
@@ -36,7 +36,7 @@ function splitChapters(file, chapters, { dir, name: video, tmp, speed, mp3, kept
         error: FAILED,
       });
       await step.promise;
-      parts.push({ file: target, name, title: c.title, clip: { start: c.start, end: c.end } });
+      parts.push({ file: target, name, title: c.title, clip: { start: c.start, end: c.end }, length: (c.end - c.start) / speed });
     }
     return parts;
   })();

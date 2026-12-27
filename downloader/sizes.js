@@ -6,7 +6,9 @@ const { capOf, SHARPEN_MAX } = require('./qualities');
 const { tiktokPicks, kbps } = require('./formats');
 const isVideo = (f) => f.vcodec !== 'none'; // a codec that is not given is one: some sites give none
 const hasAudio = (f) => f.acodec !== 'none';
-const h264 = (f) => /^(avc1|h264)/i.test(f.vcodec || '');
+// yt-dlp's order for vcodec:h264: H.264, older or unnamed ones, then H.265, VP9, HDR VP9 and AV1.
+const LATER = [/^(hvc|hev|[hx]265)/i, /^vp0?9(?!\.0?2)/i, /^vp0?9/i, /^av0?1/i];
+const codecAt = (f) => (/^(avc|[hx]264)/i.test(f.vcodec || '') ? 0 : 2 + LATER.findIndex((r) => r.test(f.vcodec || '')));
 const bytesOf = (f, seconds) => f.filesize || f.filesize_approx || kbps(f) * 125 * seconds;
 // The separate sound merged with a video-only format: AAC first, then the higher bitrate.
 const audioOf = (formats) => formats.filter((f) => hasAudio(f) && !isVideo(f)).sort((a, b) => /mp4a/.test(b.acodec) - /mp4a/.test(a.acodec) || (b.abr || 0) - (a.abr || 0))[0];
@@ -65,7 +67,7 @@ function estimateSizes(raw, key, qualities, vertical) {
         (a, b) =>
           (b[dim] || 0) - (a[dim] || 0) ||
           Math.round(b.fps || 0) - Math.round(a.fps || 0) ||
-          h264(b) - h264(a) ||
+          codecAt(a) - codecAt(b) ||
           aac(b) - aac(a) ||
           direct(b) - direct(a) ||
           bytesOf(b, seconds) - bytesOf(a, seconds)

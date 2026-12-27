@@ -26,10 +26,10 @@ function notifyResult(r) {
   if (r.paused || r.cancelled) return;
   if (r.batch) {
     const skipped = r.skipped.length ? ` ${r.skipped.length} skipped.` : '';
-    return notify('List download finished', `Downloaded ${r.done} of ${r.total}.${skipped}`, r.done > 0, { file: r.file, uri: r.uri }); // also channels, profiles
+    return notify(r.local ? 'Files saved' : 'List download finished', `${r.local ? 'Saved' : 'Downloaded'} ${r.done} of ${r.total}.${skipped}`, r.done > 0, { file: r.file, uri: r.uri }); // also channels, profiles
   }
   // A file on this device (r.local) was saved, not downloaded.
-  if (r.ok) return notify(`${r.local ? 'Saved' : 'Download complete'}: ${r.result.parts ? `${r.result.parts.length} chapters of ${r.result.title}` : path.basename(r.result.file)}`, '', true, r.result);
+  if (r.ok) return notify(`${r.local ? 'Saved' : 'Download complete'}: ${r.result.parts ? `${r.result.parts.length} ${r.result.format === 'subs' ? 'subtitle files' : r.result.clip ? (r.result.parts.length === 1 ? 'part' : 'parts') : r.result.parts.length === 1 ? 'chapter' : 'chapters'} of ${r.result.title}` : path.basename(r.result.file)}`, '', true, r.result);
   notify(`${r.local ? 'Could not save' : 'Download failed'}: ${r.title || 'video'}`, r.error, false);
 }
 
