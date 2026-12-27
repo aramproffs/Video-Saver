@@ -14,17 +14,17 @@ Then follow the [install steps](#install) below.
 
 | Your device | Download |
 | --- | --- |
-| Windows PC | **[Download for Windows](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/Media-Saver-Setup-1.2.1.exe)** |
-| Mac with an Apple M chip (M1, M2, M3…) | **[Download for Mac (M chip)](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/Media-Saver-1.2.1-arm64.dmg)** |
-| Mac with an Intel chip | **[Download for Mac (Intel)](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/Media-Saver-1.2.1-x64.dmg)** |
-| Android phone or tablet | **[Download for Android](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/media-saver-1.2.1-universal-release.apk)** |
+| Windows PC | **[Download for Windows](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/Media-Saver-Setup-1.4.0.exe)** |
+| Mac with an Apple M chip (M1, M2, M3…) | **[Download for Mac (M chip)](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/Media-Saver-1.4.0-arm64.dmg)** |
+| Mac with an Intel chip | **[Download for Mac (Intel)](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/Media-Saver-1.4.0-x64.dmg)** |
+| Android phone or tablet | **[Download for Android](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/media-saver-1.4.0-universal-release.apk)** |
 
 **Which Mac do I have?** Click the Apple menu (top left of the screen) > **About This Mac**.
 "Chip: Apple M…" means an M chip; "Processor: Intel…" means Intel.
 
-This is version 1.2.1. Want a smaller Android file?
-[Most phones from 2017 on](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/media-saver-1.2.1-arm64-v8a-release.apk)
-or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/download/v1.2.1/media-saver-1.2.1-armeabi-v7a-release.apk)
+This is version 1.4.0. Want a smaller Android file?
+[Most phones from 2017 on](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/media-saver-1.4.0-arm64-v8a-release.apk)
+or [older 32-bit phones](https://github.com/aramproffs/Video-Saver/releases/download/v1.4.0/media-saver-1.4.0-armeabi-v7a-release.apk)
 (**Download for Android** works on both). Older versions and release notes:
 [all releases](https://github.com/aramproffs/Video-Saver/releases).
 
@@ -65,26 +65,34 @@ The apps check this page's releases for updates and ask at every start while a n
 
 ## What it does
 
-- Paste a link (or share it to the app on Android) and pick MP4 or MP3
+- Paste a link (or share it to the app on Android) and pick MP4 or MP3. If you like, the download starts
+  by itself as soon as a link is pasted
 - Works with YouTube and TikTok, and with the other sites its download engine ([yt-dlp](https://github.com/yt-dlp/yt-dlp))
   reads: Facebook, Instagram, X (Twitter), Odysee and others; audio-only links are saved as
   MP3. Some sites refuse downloads at times (Rumble's bot check) or change and break until the
   engine is updated
 - Video quality from 144p up to 4K (8K when the video has it), as offered by the video; MP3 at 192 kbps
 - Playlists and channels (YouTube channels and Shorts tabs, TikTok profiles, playlists and
-  collections): pick the videos, download them one after another; save a channel's profile picture
-  or banner
+  collections): find and pick the videos, order them by views or length, download up to 3 at once;
+  save a channel's profile picture or banner
+- Live streams: record them and stop whenever you like
 - TikTok slideshows and stories as images, a video (you choose how long each slide shows) or the
   sound; TikTok sounds as MP3
 - Short and share links (vm.tiktok.com, youtu.be...) work as they are
-- Clip a part of a video, change playback speed (0.5x to 2x), remove the sound, save subtitles and
-  the thumbnail
+- Clip one or several parts of a video, by dragging, by chapter or by what is said, as MP4, MP3 or GIF;
+  crop or turn the picture, change playback speed (0.5x to 2x), fade or remove the sound
+- Subtitles in the picture with a look you choose, inside the MP4, as a file or as plain text; the
+  thumbnail as a picture
+- Work on files you already have: trim, convert, sharpen or join them
 - Custom file names; on Android files go to Downloads/Media Saver or a folder you pick
 - Pause, resume and cancel; on Android downloads keep going with the screen off
-- Queue more links while one downloads (Up next); a notification and a sound when each is done
-- Sign-in cookies for videos that need an account on YouTube, TikTok, Instagram, Facebook or X
-  (import from a browser on Windows or Mac, or a cookies.txt file)
-- History with search and filters, optionally locked with a PIN
+- Queue more links while one downloads (Up next, kept when you close the app); a notification and a
+  sound when each is done; sleep or shut down when everything is finished (Windows, Mac)
+- Sign in to a site inside the app when a video needs an account, or import cookies (from a browser on
+  Windows or Mac, or a cookies.txt file)
+- Your downloads by day, with search, filters and sorting: play them in the app, rename, join, convert or
+  delete several at once, or send one to your phone with a QR code (Windows, Mac); optionally locked with a PIN
+- Settings and history in one file, to move them to another device
 - Light, dark and dark blue themes, or follow the system
 
 ## Use it fairly
